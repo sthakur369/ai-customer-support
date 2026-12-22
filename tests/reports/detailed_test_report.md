@@ -1,9 +1,9 @@
 # Automated test report
 
-- Started: 2026-12-22T13:55:59+05:30
-- Finished: 2026-12-22T13:56:06+05:30
+- Started: 2026-12-22T13:59:53+05:30
+- Finished: 2026-12-22T14:00:01+05:30
 - Overall: **PASSED WITH SKIPS**
-- Results: **72 passed · 0 failed · 1 skipped**
+- Results: **73 passed · 0 failed · 1 skipped**
 
 This report records checks actually executed. Skipped checks are not counted as passes.
 
@@ -27,7 +27,7 @@ This report records checks actually executed. Skipped checks are not counted as 
 - PASS: customer can create a support request without an order
 - PASS: intervention action explains its effect
 - PASS: browser bundle does not contain a standard OpenAI API key
-- PASS: Vite production build — > support-portal@1.0.0 build | > vite build |  | [36mvite v6.4.6 [32mbuilding for production...[36m[39m | transforming... | [32m✓[39m 1577 modules transformed. | rendering chunks... | computing gzip size... | [2mdist/[22m[32mindex.html                 [39m[1m[2m  0.80 kB[22m[1m[22m[2m │ gzip:  0.42 kB[22m | [2mdist/[22m[35massets/index-B48kWTNX.css  [39m[1m[2m 30.43 kB[22m[1m[22m[2m │ gzip:  7.10 kB[22m | [2mdist/[22m[36massets/index-rJG8fj9a.js   [39m[1m[2m195.75 kB[22m[1m[22m[2m │ gzip: 59.74 kB[22m | [32m✓ built in 4.60s[39m
+- PASS: Vite production build — > support-portal@1.0.0 build | > vite build |  | [36mvite v6.4.6 [32mbuilding for production...[36m[39m | transforming... | [32m✓[39m 1577 modules transformed. | rendering chunks... | computing gzip size... | [2mdist/[22m[32mindex.html                 [39m[1m[2m  0.80 kB[22m[1m[22m[2m │ gzip:  0.42 kB[22m | [2mdist/[22m[35massets/index-B48kWTNX.css  [39m[1m[2m 30.43 kB[22m[1m[22m[2m │ gzip:  7.10 kB[22m | [2mdist/[22m[36massets/index-rJG8fj9a.js   [39m[1m[2m195.75 kB[22m[1m[22m[2m │ gzip: 59.74 kB[22m | [32m✓ built in 3.79s[39m
 - SKIP: Browser smoke test — Python Playwright is not installed
 - PASS: simple greeting uses the deterministic fast-path classifier
 - PASS: greeting classifier does not swallow a real support question
@@ -76,6 +76,7 @@ This report records checks actually executed. Skipped checks are not counted as 
 - PASS: legacy session endpoint allows resuming under-review conversations
 - PASS: explicit human requests escalate immediately to an official ticket
 - PASS: unicode superscript digits are rejected cleanly without 500
+- PASS: AI/model failures return a polite fallback instead of crashing with 500
 - PASS: CORS allows PATCH for case updates
 - PASS: refund action has backend eligibility, ownership and idempotency controls
 - PASS: LLM model payload does not contain customer ID
@@ -108,7 +109,7 @@ PASS: frontend renders success toast notifications
 PASS: customer can create a support request without an order
 PASS: intervention action explains its effect
 PASS: browser bundle does not contain a standard OpenAI API key
-PASS: Vite production build — > support-portal@1.0.0 build | > vite build |  | [36mvite v6.4.6 [32mbuilding for production...[36m[39m | transforming... | [32m✓[39m 1577 modules transformed. | rendering chunks... | computing gzip size... | [2mdist/[22m[32mindex.html                 [39m[1m[2m  0.80 kB[22m[1m[22m[2m │ gzip:  0.42 kB[22m | [2mdist/[22m[35massets/index-B48kWTNX.css  [39m[1m[2m 30.43 kB[22m[1m[22m[2m │ gzip:  7.10 kB[22m | [2mdist/[22m[36massets/index-rJG8fj9a.js   [39m[1m[2m195.75 kB[22m[1m[22m[2m │ gzip: 59.74 kB[22m | [32m✓ built in 4.60s[39m
+PASS: Vite production build — > support-portal@1.0.0 build | > vite build |  | [36mvite v6.4.6 [32mbuilding for production...[36m[39m | transforming... | [32m✓[39m 1577 modules transformed. | rendering chunks... | computing gzip size... | [2mdist/[22m[32mindex.html                 [39m[1m[2m  0.80 kB[22m[1m[22m[2m │ gzip:  0.42 kB[22m | [2mdist/[22m[35massets/index-B48kWTNX.css  [39m[1m[2m 30.43 kB[22m[1m[22m[2m │ gzip:  7.10 kB[22m | [2mdist/[22m[36massets/index-rJG8fj9a.js   [39m[1m[2m195.75 kB[22m[1m[22m[2m │ gzip: 59.74 kB[22m | [32m✓ built in 3.79s[39m
 SKIP: Browser smoke test — Python Playwright is not installed
 ```
 ## Backend, database and security
@@ -164,6 +165,7 @@ PASS: database auto-seeding and non-fatal RAG auto-ingestion are wired
 PASS: legacy session endpoint allows resuming under-review conversations
 PASS: explicit human requests escalate immediately to an official ticket
 PASS: unicode superscript digits are rejected cleanly without 500
+PASS: AI/model failures return a polite fallback instead of crashing with 500
 PASS: CORS allows PATCH for case updates
 PASS: refund action has backend eligibility, ownership and idempotency controls
 PASS: LLM model payload does not contain customer ID

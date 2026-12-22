@@ -225,6 +225,8 @@ def main() -> int:
           "isascii() and" in portal and "isascii() and" in api
           and not validate_login("²")["ok"]
           and "unhandled_exception_handler" in api)
+    check("AI/model failures return a polite fallback instead of crashing with 500",
+          "def _run_ai_pipeline(" in pipeline_source and "ai_service_error" in pipeline_source)
     check("CORS allows PATCH for case updates", '"PATCH"' in api)
     check("refund action has backend eligibility, ownership and idempotency controls",
           "_refund_eligibility" in tool_source and "BEGIN IMMEDIATE" in tool_source and "idempotency_key" in tool_source)

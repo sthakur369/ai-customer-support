@@ -104,6 +104,33 @@ def answer_question(question: str, customer_id: int, order_id: str | None,
         return response
 
     print("\nProcessing question...")
+    try:
+        return _run_ai_pipeline(
+            question, customer_id, order_id, db_connection,
+            total_started, recent_conversation=recent_conversation,
+        )
+    except Exception as exc:
+        print(f"\n[ERROR] AI pipeline failed ({type(exc).__name__}): {exc}")
+        fallback = {
+            "status": "CANNOT_ANSWER",
+            "decision": "CLARIFY",
+            "message": (
+                "I'm having trouble reaching our AI assistant right now. "
+                "Please try again in a moment, or reply 'connect me to a human' "
+                "and I'll escalate this to our support team."
+            ),
+            "citations": [],
+            "human_intervention_required": False,
+            "ai_service_error": type(exc).__name__,
+            "latency_seconds": round(time.perf_counter() - total_started, 4),
+        }
+        show("AI FALLBACK RESPONSE", fallback)
+        return fallback
+
+
+def _run_ai_pipeline(question: str, customer_id: int, order_id: str | None,
+                     db_connection, total_started: float,
+                     recent_conversation: list[dict] | None = None) -> dict:
     print("1/5 ML classification", end="... ", flush=True)
     ml, ml_latency = predict_query(question)
     ml["latency_seconds"] = ml_latency

@@ -155,6 +155,8 @@ def _customer_safe_messages(conversation: dict) -> list[dict]:
     """Expose conversation text only; internal ML/LLM/security metadata is staff-only."""
     safe = []
     for item in conversation.get("conversation", []):
+        if item.get("role") == "system":
+            continue
         safe.append({
             "role": item.get("role"),
             "message": item.get("message", ""),

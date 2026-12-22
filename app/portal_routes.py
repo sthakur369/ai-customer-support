@@ -248,6 +248,7 @@ def _customer_safe_messages(conversation: dict) -> list[dict]:
         {"role": item.get("role"), "message": item.get("message", ""),
          "timestamp": item.get("timestamp")}
         for item in conversation.get("conversation", [])
+        if item.get("role") != "system"
     ]
 
 

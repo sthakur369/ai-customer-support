@@ -270,6 +270,9 @@ def main() -> int:
     check("concurrent turns on the same conversation are serialized by a lock",
           "def _get_conversation_lock(" in pipeline_source
           and "with _get_conversation_lock(conversation_id):" in pipeline_source)
+    check("customer message APIs filter out internal system messages",
+          'if item.get("role") != "system"' in portal
+          and 'if item.get("role") == "system":' in api)
     check("CORS allows PATCH for case updates", '"PATCH"' in api)
     check("refund action has backend eligibility, ownership and idempotency controls",
           "_refund_eligibility" in tool_source and "BEGIN IMMEDIATE" in tool_source and "idempotency_key" in tool_source)

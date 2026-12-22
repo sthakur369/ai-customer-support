@@ -27,6 +27,7 @@ python -m venv myenv
 pip install -r requirements.txt
 
 Copy-Item .env.example .env
+```
 
 > **⚠️ Important:** Adding a valid API key in the `.env` file is mandatory. The application will not work without it properly.
 

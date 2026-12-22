@@ -317,13 +317,15 @@ def customer_conversation(cid:str,a=Depends(customer)):
     return {'session_id':cid,'ticket_number':conv['ticket_number'],'status':conv['status'],'ticket_type':conv['ticket_type'],'order_id':conv.get('order_id'),'session_token':_issue_token(cid,a['customer_id']) if active else None,'messages':_customer_safe_messages(conv)}
 
 @router.get('/staff/tickets')
-def staff_tickets(status:str|None=None,ticket_type:str|None=None,priority:str|None=None,assigned_team:str|None=None,category:str|None=None,intervention:bool|None=None,search:str|None=None,a=Depends(staff)):
+def staff_tickets(status:str|None=None,ticket_type:str|None=None,priority:str|None=None,assigned_team:str|None=None,category:str|None=None,intervention:bool|None=None,has_order:bool|None=None,search:str|None=None,a=Depends(staff)):
     sql='SELECT sc.conversation_id,sc.ticket_number,sc.customer_id,c.first_name,c.last_name,sc.order_id,sc.ticket_type,sc.status,sc.created_at,sc.last_activity_at,sc.human_intervention_required,COALESCE(t.category,sc.category) AS category,COALESCE(t.priority,sc.priority) AS priority,COALESCE(t.assigned_team,sc.assigned_team) AS assigned_team,t.subject FROM support_conversations sc JOIN customers c ON c.customer_id=sc.customer_id LEFT JOIN tickets t ON t.ticket_id=sc.official_ticket_id WHERE 1=1'; p=[]
     for col,val in [('sc.status',status),('sc.ticket_type',ticket_type),('COALESCE(t.priority,sc.priority)',priority)]:
         if val:sql+=f' AND {col}=?';p.append(val)
     if assigned_team:sql+=' AND COALESCE(t.assigned_team,sc.assigned_team)=?';p.append(assigned_team)
     if category:sql+=' AND COALESCE(t.category,sc.category)=?';p.append(category)
     if intervention is not None:sql+=' AND sc.human_intervention_required=?';p.append(int(intervention))
+    if has_order is True:sql+=' AND sc.order_id IS NOT NULL'
+    elif has_order is False:sql+=' AND sc.order_id IS NULL'
     if search:
         term=f'%{search.strip()}%'
         sql+=" AND (sc.ticket_number LIKE ? OR CAST(sc.customer_id AS TEXT) LIKE ? OR sc.order_id LIKE ? OR c.first_name LIKE ? OR c.last_name LIKE ? OR (c.first_name || ' ' || c.last_name) LIKE ?)";p += [term]*6

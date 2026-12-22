@@ -205,7 +205,8 @@ def main() -> int:
     def _norm(t): return re.sub(r"[^\w\s\u0900-\u097F]+", "", t.strip()).casefold().strip()
     check("staff search includes order_id and full customer name",
           "sc.order_id LIKE ?" in portal
-          and "(c.first_name || ' ' || c.last_name) LIKE ?" in portal)
+          and "(c.first_name || ' ' || c.last_name) LIKE ?" in portal
+          and "has_order" in portal)
     check("yes/no normalization handles punctuation cleanly",
           _norm("Yes!") == "yes" and _norm("no.") == "no" and _norm("नहीं!") == "नहीं")
     final_prompt = (ROOT / "llm" / "prompts" / "final_response.md").read_text(encoding="utf-8")
@@ -235,7 +236,8 @@ def main() -> int:
     check("explicit human requests escalate immediately to an official ticket",
           "def _requests_human_agent(" in pipeline_source
           and "escalate_conversation(" in pipeline_source
-          and "repeated_unresolved" in pipeline_source)
+          and "repeated_unresolved" in pipeline_source
+          and "not is_order_clarification" in pipeline_source)
     from database.db import validate_login
     check("unicode superscript digits are rejected cleanly without 500",
           "isascii() and" in portal and "isascii() and" in api

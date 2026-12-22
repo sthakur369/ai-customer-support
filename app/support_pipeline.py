@@ -608,9 +608,14 @@ def _handle_customer_turn(question: str, session: dict, conversation: dict,
         m for m in (current.get("conversation") or [])
         if m.get("role") == "customer" and not is_small_talk(str(m.get("message", "")))
     ]
+    is_order_clarification = (
+        status == "NEEDS_CLARIFICATION"
+        and "Which one are you asking about?" in _assistant_message(response)
+    )
     repeated_unresolved = (
         current.get("ticket_type") == "temporary"
         and len(prior_customer_turns) >= 2
+        and not is_order_clarification
         and status in {"CANNOT_ANSWER", "NEEDS_CLARIFICATION"}
     )
     requires_human_review = (

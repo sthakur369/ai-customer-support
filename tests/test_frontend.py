@@ -37,7 +37,7 @@ def main() -> int:
         ("login screen includes customer demo ID", "setUserId('1')" in source),
         ("login screen includes admin demo ID", "setUserId('900001')" in source),
         ("login screen includes supervisor demo ID", "setUserId('900002')" in source),
-        ("staff case actions are wired", "onUpdate({status:'closed'" in source and "intervention_required:" in source),
+        ("staff case actions are wired", "onUpdate({status:'closed'" in source and "intervention_required:" in source and "has_order" in source and "<span>ORDER</span>" in source),
         ("staff reply action is wired", "onReply(reply)" in source),
         ("filter reset is wired", "onClearFilters" in source and "loadStaff(token,empty)" in source),
         ("customer chat refresh is wired", "setInterval(poll,3000)" in source),
@@ -53,7 +53,7 @@ def main() -> int:
          and "Are you sure you want to sign out?" in source),
         ("resolve action is driven by awaiting_customer status, not greetings",
          "support?.status==='awaiting_customer'" in source and "I'm done, close this conversation" in source and "resolution_pending" not in source),
-        ("customer can create a support request without an order", "onContact(null)" in source and "Create a support request" in source),
+        ("customer can create a support request without an order", "onContact(null)" in source and "Create a support request" in source and "General support" in source),
         ("intervention action explains its effect", "Request human review" in source and "Clear human review" in source and "Flag this when the AI should stop handling the case" in source),
         ("browser bundle does not contain a standard OpenAI API key", "OPENAI_API_KEY" not in source),
     ]

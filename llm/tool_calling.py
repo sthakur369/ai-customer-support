@@ -93,11 +93,14 @@ def _create_refund_request(customer_id: int, order_id: str, reason: str) -> dict
         conn.execute("PRAGMA foreign_keys=ON")
         conn.execute("BEGIN IMMEDIATE")
         existing = conn.execute("SELECT refund_id,refund_status,amount FROM refunds WHERE idempotency_key=?", (idem,)).fetchone()
-        if existing:
+        if existing and existing["refund_status"] != "rejected":
             conn.commit()
             return {"ok": True, "created": False, "refund_id": existing["refund_id"],
                     "status": existing["refund_status"], "amount": existing["amount"],
                     "message": "The same refund request already exists; no duplicate was created."}
+        if existing and existing["refund_status"] == "rejected":
+            # Allow a fresh request after rejection while preserving the unique idempotency index.
+            conn.execute("UPDATE refunds SET idempotency_key=NULL WHERE refund_id=?", (existing["refund_id"],))
         row = conn.execute(
             """SELECT o.order_id,o.customer_id,p.payment_id,p.payment_status,p.amount
                FROM orders o JOIN payments p ON p.order_id=o.order_id

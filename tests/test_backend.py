@@ -285,6 +285,9 @@ def main() -> int:
     check("CORS allows PATCH for case updates", '"PATCH"' in api)
     check("refund action has backend eligibility, ownership and idempotency controls",
           "_refund_eligibility" in tool_source and "BEGIN IMMEDIATE" in tool_source and "idempotency_key" in tool_source)
+    check("rejected refund allows submitting a fresh refund request",
+          'existing["refund_status"] != "rejected"' in tool_source
+          and "UPDATE refunds SET idempotency_key=NULL WHERE refund_id=?" in tool_source)
     check("LLM model payload does not contain customer ID", "authenticated_customer_id" not in tool_source)
     example = (ROOT / ".env.example").read_text(encoding="utf-8")
     ignored = (ROOT / ".gitignore").read_text(encoding="utf-8")

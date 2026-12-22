@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDownLeft, ArrowLeft, ArrowRight, ArrowUpRight, BadgeCheck, Bell, Check,
   CheckCircle2, ChevronDown, ChevronRight, CircleHelp, Clock3, Command, FileText,
-  Filter, Headphones, LifeBuoy, LogOut, MessageCircle, MoreHorizontal, Package,
+  Filter, Headphones, LifeBuoy, LockKeyhole, LogOut, MessageCircle, MoreHorizontal, Package,
   PanelRightClose, Search, Send, ShieldCheck, SlidersHorizontal, Sparkles,
   Tag, UserRound, X, AlertCircle, Activity, CalendarDays, Hash, Layers3
 } from 'lucide-react';
@@ -74,10 +74,10 @@ export default function App(){
   const notify=(message)=>{setToast(message);if(toastTimer.current)window.clearTimeout(toastTimer.current);toastTimer.current=window.setTimeout(()=>setToast(''),4500);};
   const logout=()=>{if(!window.confirm('Are you sure you want to sign out?'))return;if(token)request('/api/logout',{token,method:'POST'}).catch(()=>{});setIdentity(null);setToken('');setSupport(null);setScreen('login');setError('');notify('Signed out.');};
 
-  async function login(userId){
+  async function login(userId,password){
     setBusy(true);setError('');
     try{
-      const data=await request('/api/login',{method:'POST',body:JSON.stringify({user_id:userId.trim()})});
+      const data=await request('/api/login',{method:'POST',body:JSON.stringify({user_id:userId.trim(),password})});
       setIdentity(data);setToken(data.token);
       if(data.user_type==='staff'){
         setScreen('staff');await loadStaff(data.token,staffFilters);
@@ -227,6 +227,7 @@ export default function App(){
 
 function Login({onLogin,busy,error}){
   const [userId,setUserId]=useState('');
+  const [password,setPassword]=useState('');
   return <main className="login-shell">
     <header className="login-top"><Brand/><span className="top-note"></span></header>
     <section className="login-grid">
@@ -236,12 +237,13 @@ function Login({onLogin,busy,error}){
         <p className="login-lede">Sign in to view your orders and support requests.</p>
       </div>
       <div className="login-card-wrap"><div className="login-card">
-        <h2>Sign in</h2><p>Enter your customer or staff ID.</p>
-        <form onSubmit={e=>{e.preventDefault();if(userId.trim())onLogin(userId);}}>
+        <h2>Sign in</h2><p>Enter your customer or staff ID and password.</p>
+        <form onSubmit={e=>{e.preventDefault();if(userId.trim()&&password)onLogin(userId,password);}}>
           <label htmlFor="user-id">Your ID</label><div className="input-wrap"><UserRound size={17}/><input id="user-id" value={userId} onChange={e=>setUserId(e.target.value)} placeholder="Enter your ID" autoComplete="username" inputMode="numeric" autoFocus/></div>
-          <ErrorNote message={error}/><Button type="submit" disabled={!userId.trim()||busy} >{busy?<><span className="button-spinner"/> Checking ID</>:<>Continue <ArrowRight size={17}/></>}</Button>
+          <label htmlFor="user-password">Password</label><div className="input-wrap"><LockKeyhole size={17}/><input id="user-password" type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="Enter your password" autoComplete="current-password"/></div>
+          <ErrorNote message={error}/><Button type="submit" disabled={!userId.trim()||!password||busy} >{busy?<><span className="button-spinner"/> Signing in</>:<>Continue <ArrowRight size={17}/></>}</Button>
         </form>
-        <div className="demo-logins"><div><b>Demo access</b><small>Choose an ID to fill it in</small></div><div className="demo-login-row"><button type="button" onClick={()=>setUserId('1')}>Customer <b>1</b></button><button type="button" onClick={()=>setUserId('900001')}>Admin <b>900001</b></button><button type="button" onClick={()=>setUserId('900002')}>Supervisor <b>900002</b></button></div><small className="demo-warning">Demo IDs only — replace ID-only login before public deployment.</small></div>
+        <div className="demo-logins"><div><b>Demo access</b><small>Choose a role to fill its demo ID and password</small></div><div className="demo-login-row"><button type="button" onClick={()=>{setUserId('1');setPassword('customer123');}}>Customer <b>1</b></button><button type="button" onClick={()=>{setUserId('900001');setPassword('admin123');}}>Admin <b>900001</b></button><button type="button" onClick={()=>{setUserId('900002');setPassword('supervisor123');}}>Supervisor <b>900002</b></button></div><small className="demo-warning">Demo credentials only — change them via environment variables before public deployment.</small></div>
         <div className="login-foot"><ShieldCheck size={15}/> Your workspace is scoped to your account.</div>
       </div><div className="help-line"><CircleHelp size={15}/> Having trouble signing in? <span>Contact support</span></div></div>
     </section>

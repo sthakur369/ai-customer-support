@@ -36,7 +36,7 @@ from app.ticket_service import (
 )
 from app.support_pipeline import _handle_customer_turn, startup
 
-TOKEN_TTL_SECONDS = int(os.getenv("API_SESSION_TTL_SECONDS", "900"))
+TOKEN_TTL_SECONDS = int(os.getenv("API_SESSION_TTL_SECONDS", str(INACTIVE_CHAT_TIMEOUT_MINUTES * 60)))
 bearer = HTTPBearer(auto_error=False)
 _runtime: dict[str, Any] = {"ready": False, "error": None, "started_at": None}
 _login_attempts: dict[str, dict[str, Any]] = {}

@@ -1,9 +1,9 @@
 # Automated test report
 
-- Started: 2026-12-22T17:52:45+05:30
-- Finished: 2026-12-22T17:52:53+05:30
+- Started: 2026-12-22T18:33:53+05:30
+- Finished: 2026-12-22T18:34:07+05:30
 - Overall: **PASSED WITH SKIPS**
-- Results: **88 passed · 0 failed · 1 skipped**
+- Results: **90 passed · 0 failed · 1 skipped**
 
 This report records checks actually executed. Skipped checks are not counted as passes.
 
@@ -12,6 +12,7 @@ This report records checks actually executed. Skipped checks are not counted as 
 - PASS: all native frontend buttons have click handlers
 - PASS: all native frontend buttons declare a button type
 - PASS: all shared Button components perform an action or submit a form
+- PASS: login screen includes password input
 - PASS: login screen includes customer demo ID
 - PASS: login screen includes admin demo ID
 - PASS: login screen includes supervisor demo ID
@@ -28,7 +29,7 @@ This report records checks actually executed. Skipped checks are not counted as 
 - PASS: customer can create a support request without an order
 - PASS: intervention action explains its effect
 - PASS: browser bundle does not contain a standard OpenAI API key
-- PASS: Vite production build — > support-portal@1.0.0 build | > vite build |  | [36mvite v6.4.6 [32mbuilding for production...[36m[39m | transforming... | [32m✓[39m 1577 modules transformed. | rendering chunks... | computing gzip size... | [2mdist/[22m[32mindex.html                 [39m[1m[2m  0.80 kB[22m[1m[22m[2m │ gzip:  0.42 kB[22m | [2mdist/[22m[35massets/index-euZVFCAb.css  [39m[1m[2m 30.44 kB[22m[1m[22m[2m │ gzip:  7.10 kB[22m | [2mdist/[22m[36massets/index-CsLmjl6w.js   [39m[1m[2m196.25 kB[22m[1m[22m[2m │ gzip: 59.87 kB[22m | [32m✓ built in 4.92s[39m
+- PASS: Vite production build — > support-portal@1.0.0 build | > vite build |  | [36mvite v6.4.6 [32mbuilding for production...[36m[39m | transforming... | [32m✓[39m 1577 modules transformed. | rendering chunks... | computing gzip size... | [2mdist/[22m[32mindex.html                 [39m[1m[2m  0.80 kB[22m[1m[22m[2m │ gzip:  0.42 kB[22m | [2mdist/[22m[35massets/index-euZVFCAb.css  [39m[1m[2m 30.44 kB[22m[1m[22m[2m │ gzip:  7.10 kB[22m | [2mdist/[22m[36massets/index-DpbBohx8.js   [39m[1m[2m197.07 kB[22m[1m[22m[2m │ gzip: 60.05 kB[22m | [32m✓ built in 9.43s[39m
 - SKIP: Browser smoke test — Python Playwright is not installed
 - PASS: simple greeting uses the deterministic fast-path classifier
 - PASS: greeting classifier does not swallow a real support question
@@ -92,6 +93,7 @@ This report records checks actually executed. Skipped checks are not counted as 
 - PASS: web API runs inactive temporary conversation cleanup
 - PASS: English words please and order are not treated as hinglish markers
 - PASS: customer PII JSON logs are gated behind DEBUG_LOGS
+- PASS: portal login requires salted scrypt password verification
 - PASS: CORS allows PATCH for case updates
 - PASS: refund action has backend eligibility, ownership and idempotency controls
 - PASS: LLM model payload does not contain customer ID
@@ -109,6 +111,7 @@ Exit code: `0`
 PASS: all native frontend buttons have click handlers
 PASS: all native frontend buttons declare a button type
 PASS: all shared Button components perform an action or submit a form
+PASS: login screen includes password input
 PASS: login screen includes customer demo ID
 PASS: login screen includes admin demo ID
 PASS: login screen includes supervisor demo ID
@@ -125,7 +128,7 @@ PASS: major close/resolve/clear-review/logout actions ask for confirmation
 PASS: customer can create a support request without an order
 PASS: intervention action explains its effect
 PASS: browser bundle does not contain a standard OpenAI API key
-PASS: Vite production build — > support-portal@1.0.0 build | > vite build |  | [36mvite v6.4.6 [32mbuilding for production...[36m[39m | transforming... | [32m✓[39m 1577 modules transformed. | rendering chunks... | computing gzip size... | [2mdist/[22m[32mindex.html                 [39m[1m[2m  0.80 kB[22m[1m[22m[2m │ gzip:  0.42 kB[22m | [2mdist/[22m[35massets/index-euZVFCAb.css  [39m[1m[2m 30.44 kB[22m[1m[22m[2m │ gzip:  7.10 kB[22m | [2mdist/[22m[36massets/index-CsLmjl6w.js   [39m[1m[2m196.25 kB[22m[1m[22m[2m │ gzip: 59.87 kB[22m | [32m✓ built in 4.92s[39m
+PASS: Vite production build — > support-portal@1.0.0 build | > vite build |  | [36mvite v6.4.6 [32mbuilding for production...[36m[39m | transforming... | [32m✓[39m 1577 modules transformed. | rendering chunks... | computing gzip size... | [2mdist/[22m[32mindex.html                 [39m[1m[2m  0.80 kB[22m[1m[22m[2m │ gzip:  0.42 kB[22m | [2mdist/[22m[35massets/index-euZVFCAb.css  [39m[1m[2m 30.44 kB[22m[1m[22m[2m │ gzip:  7.10 kB[22m | [2mdist/[22m[36massets/index-DpbBohx8.js   [39m[1m[2m197.07 kB[22m[1m[22m[2m │ gzip: 60.05 kB[22m | [32m✓ built in 9.43s[39m
 SKIP: Browser smoke test — Python Playwright is not installed
 ```
 ## Backend, database and security
@@ -196,6 +199,7 @@ PASS: final response prompt politely declines off-topic non-support questions
 PASS: web API runs inactive temporary conversation cleanup
 PASS: English words please and order are not treated as hinglish markers
 PASS: customer PII JSON logs are gated behind DEBUG_LOGS
+PASS: portal login requires salted scrypt password verification
 PASS: CORS allows PATCH for case updates
 PASS: refund action has backend eligibility, ownership and idempotency controls
 PASS: LLM model payload does not contain customer ID

@@ -1,6 +1,6 @@
 """Portal endpoints for customer, admin and supervisor workspaces."""
 from __future__ import annotations
-import hashlib, secrets, time, sqlite3, json, os, re, threading
+import hashlib, hmac, secrets, time, sqlite3, json, os, re, threading
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials
@@ -17,6 +17,7 @@ router=APIRouter(prefix='/api')
 
 class LoginBody(BaseModel):
     user_id: str = Field(min_length=1, max_length=32)
+    password: str = Field(min_length=1, max_length=128)
 
     @field_validator("user_id")
     @classmethod
@@ -25,6 +26,23 @@ class LoginBody(BaseModel):
         if not (value.isascii() and value.isdigit()):
             raise ValueError("Please enter a valid numeric ID")
         return value
+
+
+def _hash_password(password: str, salt: str | None = None) -> str:
+    salt = salt or secrets.token_hex(16)
+    digest = hashlib.scrypt(password.encode("utf-8"), salt=salt.encode("utf-8"), n=16384, r=8, p=1)
+    return f"scrypt${salt}${digest.hex()}"
+
+
+def _verify_password(password: str, stored_hash: str) -> bool:
+    try:
+        algo, salt, expected = stored_hash.split("$", 2)
+        if algo != "scrypt":
+            return False
+        actual = _hash_password(password, salt=salt).split("$", 2)[2]
+        return hmac.compare_digest(actual, expected)
+    except Exception:
+        return False
 
 
 class SelectOrderBody(BaseModel):
@@ -103,6 +121,10 @@ def init_portal_tables():
             display_name TEXT NOT NULL,
             active INTEGER NOT NULL DEFAULT 1
         );
+        CREATE TABLE IF NOT EXISTS portal_credentials(
+            user_id TEXT PRIMARY KEY,
+            password_hash TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS portal_sessions(
             token_hash TEXT PRIMARY KEY, user_type TEXT NOT NULL, customer_id INTEGER,
             staff_id TEXT, role TEXT, created_at TEXT NOT NULL, expires_at INTEGER NOT NULL,
@@ -118,6 +140,13 @@ def init_portal_tables():
         c.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_refunds_idempotency ON refunds(idempotency_key) WHERE idempotency_key IS NOT NULL')
         c.execute("INSERT OR IGNORE INTO portal_users(user_id,role,display_name) VALUES('900001','admin','Platform Admin')")
         c.execute("INSERT OR IGNORE INTO portal_users(user_id,role,display_name) VALUES('900002','supervisor','Support Supervisor')")
+        admin_pw = os.getenv("DEMO_ADMIN_PASSWORD", "admin123")
+        supervisor_pw = os.getenv("DEMO_SUPERVISOR_PASSWORD", "supervisor123")
+        customer_pw = os.getenv("DEMO_CUSTOMER_PASSWORD", "customer123")
+        demo_creds = [('900001', admin_pw), ('900002', supervisor_pw)] + [(str(i), customer_pw) for i in range(1, 11)]
+        for uid, pw in demo_creds:
+            if not c.execute("SELECT 1 FROM portal_credentials WHERE user_id=?", (uid,)).fetchone():
+                c.execute("INSERT INTO portal_credentials(user_id,password_hash) VALUES(?,?)", (uid, _hash_password(pw)))
     finally:
         c.close()
 
@@ -175,9 +204,13 @@ def login(body: LoginBody, request: Request):
     uid = body.user_id
     c = _api_connection()
     try:
+        cred = c.execute('SELECT password_hash FROM portal_credentials WHERE user_id=?', (uid,)).fetchone()
         u = c.execute('SELECT * FROM portal_users WHERE user_id=? AND active=1', (uid,)).fetchone()
     finally:
         c.close()
+    if not cred or not _verify_password(body.password, cred['password_hash']):
+        record_login_failure(ip)
+        raise HTTPException(401, 'Invalid ID or password.')
     if u:
         clear_login_failures(ip)
         return {'token': issue_portal_token('staff', staff_id=uid, role=u['role']),
@@ -189,7 +222,7 @@ def login(body: LoginBody, request: Request):
         stop_db(db)
     if not result.get('ok'):
         record_login_failure(ip)
-        raise HTTPException(401, 'ID not recognised. Please try again.')
+        raise HTTPException(401, 'Invalid ID or password.')
     clear_login_failures(ip)
     return {'token': issue_portal_token('customer', customer_id=result['customer_id']),
             'user_type': 'customer', 'role': 'customer',

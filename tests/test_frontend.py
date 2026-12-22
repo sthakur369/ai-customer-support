@@ -33,6 +33,7 @@ def main() -> int:
         ("all native frontend buttons have click handlers", bool(buttons) and wired_buttons),
         ("all native frontend buttons declare a button type", bool(buttons) and typed_buttons),
         ("all shared Button components perform an action or submit a form", bool(component_buttons) and wired_components),
+        ("login screen includes password input", 'id="user-password"' in source and 'type="password"' in source),
         ("login screen includes customer demo ID", "setUserId('1')" in source),
         ("login screen includes admin demo ID", "setUserId('900001')" in source),
         ("login screen includes supervisor demo ID", "setUserId('900002')" in source),

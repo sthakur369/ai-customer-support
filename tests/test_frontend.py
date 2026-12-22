@@ -51,6 +51,8 @@ def main() -> int:
          and "Mark this issue as resolved" in source
          and "Clear the human review flag" in source
          and "Are you sure you want to sign out?" in source),
+        ("resolve action is driven by awaiting_customer status, not greetings",
+         "support?.status==='awaiting_customer'" in source and "I'm done, close this conversation" in source and "resolution_pending" not in source),
         ("customer can create a support request without an order", "onContact(null)" in source and "Create a support request" in source),
         ("intervention action explains its effect", "Request human review" in source and "Clear human review" in source and "Flag this when the AI should stop handling the case" in source),
         ("browser bundle does not contain a standard OpenAI API key", "OPENAI_API_KEY" not in source),

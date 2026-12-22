@@ -159,7 +159,7 @@ export default function App(){
     setBusy(true);setError('');
     try{
       await request('/api/resolve',{token:support.token,method:'POST'});
-      setSupport(s=>({...s,status:'resolved',read_only:true,resolution_pending:false}));
+      setSupport(s=>({...s,status:'resolved',read_only:true}));
       notify('Marked as resolved.');
       await refreshCustomer();
     }catch(e){setError(e.message);}
@@ -168,17 +168,16 @@ export default function App(){
   async function sendMessage(message){
     if(!message.trim()||!support||support.read_only)return;
     const optimistic=[...(support.messages||[]),{role:'user',content:message,created_at:new Date().toISOString()}];
-    setSupport(s=>({...s,resolution_pending:false}));
     setSupport(s=>({...s,messages:optimistic}));setBusy(true);setError('');
     try{
       const d=await request('/api/chat',{token:support.token,method:'POST',body:JSON.stringify({message})});
       if(['closed','resolved'].includes(d.conversation_status)){
         const payload=d.response;
         const reply=typeof payload==='string'?payload:(payload?.message||payload?.answer||'Your support conversation has been closed.');
-        setSupport(s=>({...s,messages:[...s.messages,{role:'assistant',message:reply,timestamp:new Date().toISOString()}],status:d.conversation_status,ticket_number:d.ticket_number||s.ticket_number,resolution_pending:d.response?.status==='ANSWERED'}));
+        setSupport(s=>({...s,messages:[...s.messages,{role:'assistant',message:reply,timestamp:new Date().toISOString()}],status:d.conversation_status,ticket_number:d.ticket_number||s.ticket_number}));
       }else{
         const detail=await request(`/api/session/${support.session_id}`,{token:support.token});
-        setSupport(s=>({...s,messages:detail.messages||[],status:d.conversation_status,ticket_number:d.ticket_number||s.ticket_number,resolution_pending:d.response?.status==='ANSWERED'}));
+        setSupport(s=>({...s,messages:detail.messages||[],status:d.conversation_status,ticket_number:d.ticket_number||s.ticket_number}));
       }
       if(['under_review','closed','resolved'].includes(d.conversation_status)){notify('Your message has been added to the support case.');}
     }catch(e){setError(e.message);setSupport(s=>({...s,messages:s.messages.slice(0,-1)}));}
@@ -329,9 +328,9 @@ function CustomerChat({identity,support,onSend,onResolve,onBack,onLogout,busy,er
  useEffect(()=>{end.current?.scrollIntoView({behavior:'smooth'});},[support?.messages?.length,busy]);
  const submit=e=>{e.preventDefault();if(!message.trim()||busy)return;onSend(message);setMessage('');};
  return <div className="app-shell chat-shell"><AppHeader identity={identity} onLogout={onLogout}/><main className="chat-main"><button type="button" className="back-link" onClick={onBack}><ArrowLeft size={16}/> Back to your requests</button><div className="chat-heading"><div><div className="eyebrow">CUSTOMER CARE</div><h1>Let's talk it through.</h1><p>Our support assistant is here to help. If needed, a team member will step in.</p></div><div className="case-reference"><small>CASE REFERENCE</small><b>{support?.ticket_number||'Temporary session'}</b><Pill tone="green">{pretty(support?.status||'active')}</Pill></div></div>
- <section className="chat-card"><div className="chat-topbar"><div className="support-avatar"><Headphones size={18}/></div><div><b>Customer Support</b><small><span className="online-dot"/> Usually replies in a few moments</small></div><span className="chat-order">Order #{support?.order_id}</span></div>
-  <div className="chat-messages">{(support?.messages||[]).map((m,i)=>{const mine=['user','customer'].includes(m.role)||m.sender==='customer';const isLatestAssistant=!mine&&i===support?.messages?.length-1;return <div className={`message-row ${mine?'mine':''}`} key={i}><div className="message-bubble"><p>{m.content||m.message||m.text||''}</p><small>{date(m.created_at||m.timestamp)}</small>{isLatestAssistant&&support?.resolution_pending&&!support?.read_only&&<div className="resolution-action"><Button kind="outline" size="small" disabled={busy} onClick={onResolve}><CheckCircle2 size={14}/> Yes, this is resolved</Button></div>}</div></div>})}{busy&&<div className="message-row"><div className="thinking-indicator"><span className="thinking-dots"><i/><i/><i/></span><span>Reviewing your message…</span></div></div>}<div ref={end}/></div>
- <ErrorNote message={error}/>{support?.read_only||['closed','resolved'].includes(support?.status)?<div className="chat-closed-note">This case is with our support team. You can review the conversation here.</div>:<form className="chat-composer" onSubmit={submit}><input value={message} onChange={e=>setMessage(e.target.value)} placeholder="Write your message…" disabled={busy}/><Button type="submit" disabled={!message.trim()||busy}><Send size={17}/> Send</Button></form>}<div className="chat-note"><ShieldCheck size={14}/> Please don't share passwords or full payment details in chat.</div></section></main><Footer/></div>;
+ <section className="chat-card"><div className="chat-topbar"><div className="support-avatar"><Headphones size={18}/></div><div><b>Customer Support</b><small><span className="online-dot"/> Usually replies in a few moments</small></div><span className="chat-order">{support?.order_id?`Order #${support.order_id}`:'General support'}</span></div>
+  <div className="chat-messages">{(support?.messages||[]).map((m,i)=>{const mine=['user','customer'].includes(m.role)||m.sender==='customer';return <div className={`message-row ${mine?'mine':''}`} key={i}><div className="message-bubble"><p>{m.content||m.message||m.text||''}</p><small>{date(m.created_at||m.timestamp)}</small></div></div>})}{busy&&<div className="message-row"><div className="thinking-indicator"><span className="thinking-dots"><i/><i/><i/></span><span>Reviewing your message…</span></div></div>}<div ref={end}/></div>
+ <ErrorNote message={error}/>{support?.read_only||['closed','resolved'].includes(support?.status)?<div className="chat-closed-note">This case is with our support team. You can review the conversation here.</div>:<div className="chat-composer-panel"><form className="chat-composer-row" onSubmit={submit}><input value={message} onChange={e=>setMessage(e.target.value)} placeholder="Write your message…" disabled={busy}/><Button type="submit" disabled={!message.trim()||busy}><Send size={17}/> Send</Button></form>{support?.status==='awaiting_customer'&&<><div className="chat-composer-divider"/><div className="chat-resolve-row"><button type="button" className="resolve-link" disabled={busy} onClick={onResolve}><CheckCircle2 size={16}/> I'm done, close this conversation</button></div></>}</div>}<div className="chat-note"><ShieldCheck size={14}/> Please don't share passwords or full payment details in chat.</div></section></main><Footer/></div>;
 }
 
 function StaffHome({identity,tickets,allTickets,counts,filters,setFilters,tab,setTab,detail,selected,detailTab,setDetailTab,onOpen,onBack,onLogout,onRefresh,onClearFilters,onReply,onUpdate,busy,error,onClearError}){

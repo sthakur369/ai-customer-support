@@ -430,15 +430,36 @@ def _persist_response(conversation_id: str, response: dict) -> None:
     })
 
 
+_conversation_locks: dict[str, threading.Lock] = {}
+_conversation_locks_guard = threading.Lock()
+
+
+def _get_conversation_lock(conversation_id: str) -> threading.Lock:
+    with _conversation_locks_guard:
+        lock = _conversation_locks.get(conversation_id)
+        if lock is None:
+            lock = threading.Lock()
+            _conversation_locks[conversation_id] = lock
+        return lock
+
+
 def _handle_customer_turn(question: str, session: dict, conversation: dict,
                           db_connection) -> tuple[dict | None, bool]:
-    """Persist and process one CLI turn. Returns (response, conversation_ended)."""
+    """Serialize concurrent turns for the same conversation_id."""
     conversation_id = conversation["conversation_id"]
-    state = conversation.get("state") or {}
+    with _get_conversation_lock(conversation_id):
+        return _handle_customer_turn_unlocked(question, session, conversation, db_connection)
+
+
+def _handle_customer_turn_unlocked(question: str, session: dict, conversation: dict,
+                                   db_connection) -> tuple[dict | None, bool]:
+    """Persist and process one turn. Returns (response, conversation_ended)."""
+    conversation_id = conversation["conversation_id"]
     current = get_conversation(conversation_id, session["customer_id"])
     if not current or current["status"] in {"closed", "resolved"}:
         print("[INFO] This support conversation is no longer active.")
         return None, True
+    state = current.get("state") or {}
 
     saved_user_message = append_message(conversation_id, "customer", question)
     if not saved_user_message.get("ok"):

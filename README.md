@@ -1,6 +1,6 @@
 # Customer Support Platform
 
-A full-stack AI customer support demo with ML classification, security screening, policy RAG, customer-scoped tools, and a staff case-management dashboard.
+A full-stack AI customer support agentic system with ML classification, security screening, policy RAG, customer-scoped tools, and a staff case-management dashboard.
 
 Supports both **OpenAI** and **Google Gemini** — you can switch providers easily in `.env`.
 

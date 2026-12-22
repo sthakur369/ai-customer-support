@@ -391,6 +391,21 @@ def compose_final_response(question: str, ml: dict, intervention: dict, routing:
                 "I can help you with this. Please share the relevant order or case reference "
                 "and a brief description of what remains unresolved."
             )
+    # Guard against claiming a refund was completed/transferred without a processed DB record.
+    has_processed_refund = any(
+        isinstance(r, dict) and r.get("refund_status") == "processed"
+        for rec in db_evidence if rec.get("record_type") == "order"
+        for r in (rec.get("refunds") or [])
+    )
+    if not has_processed_refund and re.search(
+        r"(?<!\bno )\brefund\s+(?:has been|was|is|have been)\s+(?:processed|completed|credited|transferred|sent|issued|refunded)\b|"
+        r"(?<!\bno )\bmoney\s+(?:has been|was)\s+(?:refunded|transferred|credited|sent)\b",
+        str(result.get("message") or ""),
+        flags=re.IGNORECASE,
+    ):
+        result["message"] = (
+            "I can only submit or check a refund request—no money has been refunded or transferred yet."
+        )
     # Single guard against third-person / internal-note style LLM replies.
     cleaned_msg, was_rewritten = sanitize_customer_message(result.get("message") or "")
     if was_rewritten:

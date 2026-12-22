@@ -273,6 +273,9 @@ def main() -> int:
     check("customer message APIs filter out internal system messages",
           'if item.get("role") != "system"' in portal
           and 'if item.get("role") == "system":' in api)
+    check("final response guards against false completed-refund claims",
+          "has_processed_refund" in lifecycle_source
+          and "no money has been refunded or transferred yet" in lifecycle_source)
     check("CORS allows PATCH for case updates", '"PATCH"' in api)
     check("refund action has backend eligibility, ownership and idempotency controls",
           "_refund_eligibility" in tool_source and "BEGIN IMMEDIATE" in tool_source and "idempotency_key" in tool_source)

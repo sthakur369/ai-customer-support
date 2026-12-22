@@ -24,15 +24,15 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field, field_validator
 
 from config.settings import (
-    LOGIN_RATE_LIMIT_BLOCK_SECONDS, LOGIN_RATE_LIMIT_MAX_FAILURES,
-    LOGIN_RATE_LIMIT_WINDOW_SECONDS, MAX_QUERY_LENGTH,
+    INACTIVE_CHAT_TIMEOUT_MINUTES, LOGIN_RATE_LIMIT_BLOCK_SECONDS,
+    LOGIN_RATE_LIMIT_MAX_FAILURES, LOGIN_RATE_LIMIT_WINDOW_SECONDS, MAX_QUERY_LENGTH,
 )
 from database.db import (
     DB_PATH, check_db, ensure_seeded_db, get_recent_customer_orders, start_db, stop_db, validate_login,
 )
 from app.ticket_service import (
-    append_message, close_conversation, create_conversation, get_active_conversation,
-    get_conversation, initialize_support_schema,
+    append_message, close_conversation, close_inactive_conversations,
+    create_conversation, get_active_conversation, get_conversation, initialize_support_schema,
 )
 from app.support_pipeline import _handle_customer_turn, startup
 
@@ -181,6 +181,18 @@ async def lifespan(app: FastAPI):
     _init_api_sessions()
     init_portal_tables()
     try:
+        close_inactive_conversations(INACTIVE_CHAT_TIMEOUT_MINUTES)
+    except Exception:
+        pass
+    timeout_stop = threading.Event()
+    def _inactive_sweep():
+        while not timeout_stop.wait(30):
+            try:
+                close_inactive_conversations(INACTIVE_CHAT_TIMEOUT_MINUTES)
+            except Exception:
+                pass
+    threading.Thread(target=_inactive_sweep, daemon=True).start()
+    try:
         db_health = check_db()
         if not db_health.get("ok"):
             raise RuntimeError("Customer database is not reachable.")
@@ -196,6 +208,7 @@ async def lifespan(app: FastAPI):
         _runtime.update(ready=False, error=type(exc).__name__, checks={})
         # Keep the process alive so /health can explain readiness failure.
     yield
+    timeout_stop.set()
     _runtime["ready"] = False
 
 

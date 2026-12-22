@@ -134,12 +134,13 @@ export default function App(){
     const empty={status:'',ticket_type:'',priority:'',assigned_team:'',category:'',intervention:'',search:''};
     setStaffFilters(empty);
     loadStaff(token,empty);
+    notify('Filters cleared.');
   }
   async function beginContact(order=null){
     setBusy(true);setError('');
     try{
       const d=await request('/api/customer/contact',{token,method:'POST',body:JSON.stringify({order_id:order?.order_id?String(order.order_id):null})});
-      if(d.already_under_review){notify(`Opening ticket ${d.ticket_number}.`);}
+      notify(d.already_under_review?`Opening ticket ${d.ticket_number}.`:'Conversation started.');
       setSupport({session_id:d.session_id,ticket_number:d.ticket_number,token:d.session_token,order_id:d.selected_order_id,messages:d.messages||[],status:d.conversation_status||'open',read_only:['closed','resolved'].includes(d.conversation_status)});
       setScreen('chat');
     }catch(e){setError(e.message);}finally{setBusy(false);}

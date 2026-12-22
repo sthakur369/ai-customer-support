@@ -227,6 +227,10 @@ def main() -> int:
           and "unhandled_exception_handler" in api)
     check("AI/model failures return a polite fallback instead of crashing with 500",
           "def _run_ai_pipeline(" in pipeline_source and "ai_service_error" in pipeline_source)
+    check("final response prompt politely declines off-topic non-support questions",
+          "Stay strictly within customer support" in final_prompt and "off-topic" in final_prompt)
+    check("web API runs inactive temporary conversation cleanup",
+          "close_inactive_conversations(INACTIVE_CHAT_TIMEOUT_MINUTES)" in api)
     check("CORS allows PATCH for case updates", '"PATCH"' in api)
     check("refund action has backend eligibility, ownership and idempotency controls",
           "_refund_eligibility" in tool_source and "BEGIN IMMEDIATE" in tool_source and "idempotency_key" in tool_source)

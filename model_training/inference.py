@@ -219,7 +219,7 @@ def detect_language(text: str) -> str:
 
     hinglish_markers = {
         "hai", "hain", "mera", "meri", "mujhe",
-        "nahi", "karna", "please", "order", "ka", "ki",
+        "nahi", "karna", "ka", "ki", "kya", "kab", "aap", "batao",
     }
 
     words = set(re.findall(r"[a-z]+", text.lower()))

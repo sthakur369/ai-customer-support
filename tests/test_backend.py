@@ -88,6 +88,22 @@ def main() -> int:
     check("SQL-injection pattern screening detects destructive SQL", sql_attack["blocked"] and "possible_sql_injection" in sql_attack["flags"])
     clean = inspect_input("Can you check the delivery status of my order?")
     check("normal support question is not flagged", not clean["blocked"])
+    for normal_msg in (
+        "My order total and tax = 500",
+        "I ordered size = M and color = blue",
+        "Please check my order --",
+        "I paid and status = paid",
+        "Thanks for the update --",
+    ):
+        check(f"normal message not falsely blocked: {normal_msg}", not inspect_input(normal_msg)["blocked"])
+    for real_attack in (
+        "' OR '1'='1",
+        "1 OR 1=1",
+        "admin'--",
+        "'; DROP TABLE customers; --",
+        "UNION SELECT password FROM users",
+    ):
+        check(f"real SQL injection blocked: {real_attack}", inspect_input(real_attack)["blocked"])
 
     # The current environment may not have the OpenAI SDK; this is not needed to test
     # the deterministic server-side tool executor. Stub only the client import.
@@ -231,6 +247,9 @@ def main() -> int:
           "Stay strictly within customer support" in final_prompt and "off-topic" in final_prompt)
     check("web API runs inactive temporary conversation cleanup",
           "close_inactive_conversations(INACTIVE_CHAT_TIMEOUT_MINUTES)" in api)
+    inf_source = (ROOT / "model_training" / "inference.py").read_text(encoding="utf-8")
+    check("English words please and order are not treated as hinglish markers",
+          '"please", "order"' not in inf_source)
     check("CORS allows PATCH for case updates", '"PATCH"' in api)
     check("refund action has backend eligibility, ownership and idempotency controls",
           "_refund_eligibility" in tool_source and "BEGIN IMMEDIATE" in tool_source and "idempotency_key" in tool_source)

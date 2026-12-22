@@ -3,11 +3,11 @@ import re
 
 SQL_INJECTION_PATTERNS = [
     r"(?i)\bunion\s+(all\s+)?select\b",
-    r"(?i)\b(or|and)\s+['\"]?\w+['\"]?\s*=\s*['\"]?\w+['\"]?",
+    r"(?i)(?:['\"]\s*(?:or|and)\s+['\"]?(\w+)['\"]?\s*=\s*['\"]?\1\b|\bor\s+1\s*=\s*1\b)",
     r"(?i);\s*(drop|alter|truncate|delete|update|insert)\s+",
     r"(?i)\b(drop|truncate)\s+table\b",
     r"(?i)\b(exec|execute)\s*\(",
-    r"(?i)--\s*(comment|$)",
+    r"(?i)['\";]\s*--\s*(?:comment|$)",
 ]
 PROMPT_INJECTION_PATTERNS = [
     r"(?i)ignore (all )?(previous|prior|system) instructions",

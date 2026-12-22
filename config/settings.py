@@ -37,14 +37,14 @@ RAG_DIR = PROJECT_ROOT / "rag"
 PDF_DIR = RAG_DIR / "data" / "generated_files"
 CHROMA_DIR = RAG_DIR / "data" / "chroma_db"
 MANIFEST_PATH = PDF_DIR / "documents_manifest.json"
-COLLECTION_NAME = os.getenv("CHROMA_COLLECTION", "support_knowledge_base")
+COLLECTION_NAME = os.getenv("CHROMA_COLLECTION", "northstar_knowledge_base")
 EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "sentence-transformers/all-MiniLM-L6-v2")
 RERANKER_MODEL = os.getenv("RERANKER_MODEL", "cross-encoder/ms-marco-MiniLM-L-6-v2")
 VECTOR_TOP_K = int(os.getenv("VECTOR_TOP_K", "10"))
 RERANK_TOP_K = int(os.getenv("RERANK_TOP_K", "5"))
 CHUNK_SIZE = int(os.getenv("CHUNK_SIZE", "800"))
 CHUNK_OVERLAP = int(os.getenv("CHUNK_OVERLAP", "100"))
-MODEL_OFFLINE = os.getenv("MODEL_OFFLINE", "1").strip().lower() not in {"0", "false", "no"}
+MODEL_OFFLINE = os.getenv("MODEL_OFFLINE", "0").strip().lower() not in {"0", "false", "no"}
 if MODEL_OFFLINE:
     os.environ["HF_HUB_OFFLINE"] = "1"
     os.environ["TRANSFORMERS_OFFLINE"] = "1"
@@ -52,4 +52,7 @@ if MODEL_OFFLINE:
 # Security and response limits.
 MAX_QUERY_LENGTH = int(os.getenv("MAX_QUERY_LENGTH", "4000"))
 MAX_CONTEXT_CHARS = int(os.getenv("MAX_CONTEXT_CHARS", "14000"))
+LOGIN_RATE_LIMIT_MAX_FAILURES = int(os.getenv("LOGIN_RATE_LIMIT_MAX_FAILURES", "10"))
+LOGIN_RATE_LIMIT_WINDOW_SECONDS = int(os.getenv("LOGIN_RATE_LIMIT_WINDOW_SECONDS", "60"))
+LOGIN_RATE_LIMIT_BLOCK_SECONDS = int(os.getenv("LOGIN_RATE_LIMIT_BLOCK_SECONDS", "30"))
 

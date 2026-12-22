@@ -54,13 +54,13 @@ These ID-only logins are for demonstration only.
 Run all three scripts through the single runner:
 
 ```bash
-python run_all_tests.py
+python tests/run_all_tests.py
 ```
 
 The runner executes `tests/test_frontend.py` and `tests/test_backend.py`, then writes:
 
-- `reports/summary_test_report.md` — quick outcome.
-- `reports/detailed_test_report.md` — individual checks and captured output.
+- `tests/reports/summary_test_report.md` — quick outcome.
+- `tests/reports/detailed_test_report.md` — individual checks and captured output.
 
 Run either test script separately with `python tests/test_frontend.py` or `python tests/test_backend.py`. Install frontend dependencies first for the Vite build and browser smoke test. Skipped checks are clearly reported.
 

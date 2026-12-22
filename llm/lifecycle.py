@@ -304,8 +304,24 @@ def enforce_retrieved_policy_escalation(question: str, intervention: dict, retri
 
 
 
+def sanitize_customer_message(text: str,
+                              fallback: str = "I want to make sure I help with the right thing — could you tell me a bit more about what you need assistance with?") -> tuple[str, bool]:
+    """Ensure internal third-person diagnostic text is never shown to the customer."""
+    import re
+    cleaned = str(text or "").strip()
+    if not cleaned:
+        return fallback, True
+    if re.search(
+        r"\b(?:the customer|the user)(?:'s|’s)?\b|\bnot supplied\b|\bcannot be determined\b",
+        cleaned, flags=re.IGNORECASE,
+    ):
+        return fallback, True
+    return cleaned, False
+
+
 def compose_final_response(question: str, ml: dict, intervention: dict, routing: dict,
-                           retrieval: dict, customer_context: dict | None = None) -> tuple[dict, float]:
+                           retrieval: dict, customer_context: dict | None = None,
+                           recent_conversation: list[dict] | None = None) -> tuple[dict, float]:
     db_evidence = _database_evidence(customer_context)
     consistency_warnings = _payment_consistency_warnings(customer_context)
 
@@ -330,8 +346,14 @@ def compose_final_response(question: str, ml: dict, intervention: dict, routing:
                 "result": {"ok": False, "error": f"Tool service unavailable ({type(exc).__name__})."},
             }]
 
+    history_turns = [
+        {"role": m.get("role"), "message": str(m.get("message", ""))[:500]}
+        for m in (recent_conversation or [])[-6:]
+        if m.get("role") in {"customer", "assistant", "agent"} and m.get("message")
+    ]
     result, latency = ask_json("final_response", {
         "customer_message": unicodedata.normalize("NFC", question),
+        "recent_conversation": history_turns,
         "ml_classification": ml,
         "intervention_assessment": intervention,
         "rag_routing": routing,
@@ -356,8 +378,8 @@ def compose_final_response(question: str, ml: dict, intervention: dict, routing:
     result["human_intervention_reason"] = intervention.get("reason")
     result["decision"] = "RESPOND" if result.get("status") == "ANSWERED" else "CLARIFY"
     message = str(result.get("message") or "").strip()
+    import re
     if not result["human_intervention_required"]:
-        import re
         claims_handoff = re.search(
             r"\b(?:i have|we have|has been|was) (?:already )?(?:escalated|forwarded|handed over)\b|"
             r"\b(?:sent|forwarded) to (?:our|the) (?:human|support|specialist|review) team\b|"
@@ -369,6 +391,12 @@ def compose_final_response(question: str, ml: dict, intervention: dict, routing:
                 "I can help you with this. Please share the relevant order or case reference "
                 "and a brief description of what remains unresolved."
             )
+    # Single guard against third-person / internal-note style LLM replies.
+    cleaned_msg, was_rewritten = sanitize_customer_message(result.get("message") or "")
+    if was_rewritten:
+        result["message"] = cleaned_msg
+        result["status"] = "NEEDS_CLARIFICATION"
+        result["decision"] = "CLARIFY"
 
     # A contradictory payment/order state is a data-quality issue. Override any
     # overconfident delivery assurance with a transparent, database-grounded reply.

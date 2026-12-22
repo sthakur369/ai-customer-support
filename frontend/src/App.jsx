@@ -16,13 +16,32 @@ const money = (v, currency='INR') => {
 const date = (v) => v ? new Date(v).toLocaleString('en-IN',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}) : '—';
 const pretty = (v='') => String(v).replaceAll('_',' ').replace(/\b\w/g, m=>m.toUpperCase());
 
+function formatErrorMessage(data, status) {
+  if (typeof data?.detail === 'string' && data.detail.trim()) return data.detail;
+  if (Array.isArray(data?.detail) && data.detail.length) {
+    const msgs = data.detail
+      .map(item => String(item?.msg || '').replace(/^Value error,\s*/i, '').trim())
+      .filter(Boolean);
+    if (msgs.length) return msgs.join(' ');
+  }
+  if (typeof data?.detail?.message === 'string' && data.detail.message.trim()) return data.detail.message;
+  if (typeof data?.message === 'string' && data.message.trim()) return data.message;
+  if (status >= 500) return 'Something went wrong on our side. Please try again in a moment.';
+  return 'Please check your input and try again.';
+}
+
 async function request(path, {token, ...options}={}) {
-  const response = await fetch(`${API}${path}`, {
-    ...options,
-    headers: {'Content-Type':'application/json', ...(token ? {Authorization:`Bearer ${token}`} : {}), ...(options.headers||{})}
-  });
+  let response;
+  try {
+    response = await fetch(`${API}${path}`, {
+      ...options,
+      headers: {'Content-Type':'application/json', ...(token ? {Authorization:`Bearer ${token}`} : {}), ...(options.headers||{})}
+    });
+  } catch {
+    throw new Error('Unable to reach the server. Please check your connection and try again.');
+  }
   const data = await response.json().catch(()=>({}));
-  if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : data.detail?.message || data.message || `Request failed (${response.status})`);
+  if (!response.ok) throw new Error(formatErrorMessage(data, response.status));
   return data;
 }
 
@@ -119,7 +138,15 @@ export default function App(){
     try{
       const d=await request('/api/customer/contact',{token,method:'POST',body:JSON.stringify({order_id:order?.order_id?String(order.order_id):null})});
       if(d.already_under_review){notify(`Opening ticket ${d.ticket_number}.`);}
-      setSupport({session_id:d.session_id,ticket_number:d.ticket_number,token:d.session_token,order_id:d.selected_order_id,messages:d.messages||[],status:d.conversation_status||'open',read_only:!!d.already_under_review});
+      setSupport({session_id:d.session_id,ticket_number:d.ticket_number,token:d.session_token,order_id:d.selected_order_id,messages:d.messages||[],status:d.conversation_status||'open',read_only:['closed','resolved'].includes(d.conversation_status)});
+      setScreen('chat');
+    }catch(e){setError(e.message);}finally{setBusy(false);}
+  }
+  async function openConversation(ticket){
+    setBusy(true);setError('');
+    try{
+      const d=await request(`/api/customer/conversations/${ticket.conversation_id}`,{token});
+      setSupport({session_id:d.session_id,ticket_number:d.ticket_number,token:d.session_token||'',order_id:d.order_id??ticket.order_id??null,messages:d.messages||[],status:d.status||'open',read_only:['closed','resolved'].includes(d.status)});
       setScreen('chat');
     }catch(e){setError(e.message);}finally{setBusy(false);}
   }
@@ -182,7 +209,7 @@ export default function App(){
   }),[staffTickets,staffTab]);
 
   if(screen==='login') return <Login onLogin={login} busy={busy} error={error}/>;
-  if(identity?.user_type==='customer'&&screen==='customer') return <CustomerHome identity={identity} tickets={customerTickets} orders={orders} onContact={beginContact} onLogout={logout} busy={busy} error={error} onClearError={()=>setError('')}/>;
+  if(identity?.user_type==='customer'&&screen==='customer') return <CustomerHome identity={identity} tickets={customerTickets} orders={orders} onContact={beginContact} onOpen={openConversation} onLogout={logout} busy={busy} error={error} onClearError={()=>setError('')}/>;
   if(identity?.user_type==='customer'&&screen==='chat') return <CustomerChat identity={identity} support={support} onSend={sendMessage} onResolve={resolveSupport} onBack={()=>{setScreen('customer');refreshCustomer();}} onLogout={logout} busy={busy} error={error}/>;
   if(identity?.user_type==='staff') return <StaffHome identity={identity} tickets={filteredTickets} allTickets={staffTickets} counts={counts} filters={staffFilters} setFilters={setStaffFilters} tab={staffTab} setTab={setStaffTab} detail={staffDetail} selected={selectedTicket} detailTab={detailTab} setDetailTab={setDetailTab} onOpen={openStaffTicket} onBack={()=>{setSelectedTicket(null);setStaffDetail(null);}} onLogout={logout} onRefresh={()=>loadStaff()} onClearFilters={clearStaffFilters} onReply={staffReply} onUpdate={staffUpdate} busy={busy} error={error} onClearError={()=>setError('')}/>;
   return null;
@@ -214,14 +241,64 @@ function Login({onLogin,busy,error}){
 
 function AppHeader({identity,onLogout,staff=false}){return <header className="app-header"><Brand small/><div className="header-right">{staff&&<Pill tone="green">{pretty(identity.role)} workspace</Pill>}<div className="user-chip"><span className="avatar">{(identity.display_name||'N').slice(0,1).toUpperCase()}</span><span className="user-chip-name">{identity.display_name}</span></div><button type="button" className="icon-button" title="Sign out" onClick={onLogout}><LogOut size={17}/></button></div></header>;}
 
-function CustomerHome({identity,tickets,orders,onContact,onLogout,busy,error,onClearError}){
+function CustomerHome({identity,tickets,orders,onContact,onOpen,onLogout,busy,error,onClearError}){
   const [tab,setTab]=useState('tickets');const [order,setOrder]=useState(null);
+  const [statusFilter,setStatusFilter]=useState('all');
+  const [sortBy,setSortBy]=useState({key:'updated',dir:'desc'});
+  const activeStatuses=['open','awaiting_customer','under_review'];
+  const activeTickets=useMemo(()=>tickets.filter(t=>activeStatuses.includes(t.status||t.ticket_status||'open')),[tickets]);
+  const toggleSort=key=>setSortBy(s=>({key,dir:s.key===key&&s.dir==='desc'?'asc':'desc'}));
+  const sortArrow=key=>sortBy.key===key?(sortBy.dir==='asc'?' ↑':' ↓'):'';
+  const visibleTickets=useMemo(()=>{
+    const filtered=statusFilter==='all'?tickets:tickets.filter(t=>(t.status||t.ticket_status||'open')===statusFilter);
+    const val=(t,k)=>{
+      if(k==='ticket') return (t.ticket_number||t.subject||'').toLowerCase();
+      if(k==='order') return (t.order_id||'').toLowerCase();
+      if(k==='status') return (t.status||t.ticket_status||'open').toLowerCase();
+      return t.last_activity_at||t.created_at||'';
+    };
+    return [...filtered].sort((a,b)=>{
+      const av=val(a,sortBy.key);const bv=val(b,sortBy.key);
+      if(av===bv) return 0;
+      const cmp=av<bv?-1:1;
+      return sortBy.dir==='asc'?cmp:-cmp;
+    });
+  },[tickets,statusFilter,sortBy]);
+  const statusTone=s=>['resolved','closed'].includes(s)?'green':s==='under_review'?'amber':s==='awaiting_customer'?'blue':'neutral';
+  const filterOptions=[
+    {id:'all',label:'All'},
+    {id:'open',label:'Open'},
+    {id:'awaiting_customer',label:'Awaiting customer'},
+    {id:'under_review',label:'Under review'},
+    {id:'resolved',label:'Resolved'},
+    {id:'closed',label:'Closed'},
+  ];
   return <div className="app-shell"><AppHeader identity={identity} onLogout={onLogout}/><main className="customer-main">
     <div className="welcome-row"><div><div className="eyebrow">YOUR ACCOUNT</div><h1>Good to see you, {identity.display_name?.split(' ')[0]}.</h1><p>What can we help you take care of today?</p></div><div className="welcome-stamp"><span className="stamp-icon"><LifeBuoy size={21}/></span><span><b>We're here to help</b><small>Every step of the way</small></span></div></div>
     <ErrorNote message={error} onClose={onClearError}/>
     <div className="customer-tabs"><button type="button" className={tab==='tickets'?'active':''} onClick={()=>setTab('tickets')}><FileText size={16}/> My support requests <span>{tickets.length}</span></button><button type="button" className={tab==='contact'?'active':''} onClick={()=>{setTab('contact');setOrder(null);}}><Headphones size={16}/> Contact customer care</button></div>
-    {tab==='tickets'?<section className="section-card"><div className="section-heading"><div><h2>Your support history</h2><p>Updates on current and previous conversations.</p></div><Pill>{tickets.length} {tickets.length===1?'request':'requests'}</Pill></div>
-      {tickets.length?<div className="ticket-list">{tickets.map(t=><CustomerTicket key={t.conversation_id} ticket={t}/>)}</div>:<Empty icon={MessageCircle} title="Nothing here just yet" body="When you contact our team, your support requests and updates will appear here." action={<Button kind="outline" onClick={()=>setTab('contact')}>Contact customer care <ArrowRight size={16}/></Button>}/>}</section>
+    {tab==='tickets'?<div className="customer-history-stack">
+      {activeTickets.length>0&&<section className="section-card active-tickets-card"><div className="section-heading"><div><div className="eyebrow">NEEDS ATTENTION</div><h2>Active requests</h2><p>Your ongoing conversations with our support team.</p></div><Pill tone="amber">{activeTickets.length} active</Pill></div>
+        <div className="active-ticket-grid">{activeTickets.map(t=>{const st=t.status||t.ticket_status||'open';return <div key={t.conversation_id} className="active-ticket-item"><div className="active-ticket-meta"><b>{t.ticket_number||'Temporary conversation'}</b><small>{t.order_id?`Order #${t.order_id}`:'General support'} · Updated {date(t.last_activity_at||t.created_at)}</small></div><div className="active-ticket-actions"><Pill tone={statusTone(st)}>{pretty(st)}</Pill><Button size="small" disabled={busy} onClick={()=>onOpen(t)}>Open chat <ArrowRight size={14}/></Button></div></div>;})}</div>
+      </section>}
+      <section className="section-card"><div className="section-heading"><div><h2>Your support history</h2><p>Filter by status or click any column header to sort.</p></div><Pill>{visibleTickets.length} of {tickets.length}</Pill></div>
+      {tickets.length?<>
+        <div className="customer-filter-bar">{filterOptions.map(f=>{const count=f.id==='all'?tickets.length:tickets.filter(t=>(t.status||t.ticket_status||'open')===f.id).length;return <button type="button" key={f.id} className={`filter-pill ${statusFilter===f.id?'active':''}`} onClick={()=>setStatusFilter(f.id)}>{f.label} <span>{count}</span></button>;})}</div>
+        {visibleTickets.length?<div className="customer-table-wrap"><table className="customer-table"><thead><tr>
+          <th><button type="button" onClick={()=>toggleSort('ticket')}>Request{sortArrow('ticket')}</button></th>
+          <th><button type="button" onClick={()=>toggleSort('order')}>Order{sortArrow('order')}</button></th>
+          <th><button type="button" onClick={()=>toggleSort('status')}>Status{sortArrow('status')}</button></th>
+          <th><button type="button" onClick={()=>toggleSort('updated')}>Last updated{sortArrow('updated')}</button></th>
+          <th>Action</th>
+        </tr></thead><tbody>{visibleTickets.map(t=>{const st=t.status||t.ticket_status||'open';return <tr key={t.conversation_id}>
+          <td><div className="table-ticket-title"><b>{t.ticket_number||'Temporary conversation'}</b><small>{t.subject||pretty(t.ticket_type||'temporary')}</small></div></td>
+          <td>{t.order_id?`#${t.order_id}`:'General'}</td>
+          <td><Pill tone={statusTone(st)}>{pretty(st)}</Pill></td>
+          <td className="table-date">{date(t.last_activity_at||t.created_at)}</td>
+          <td><Button kind="outline" size="small" disabled={busy} onClick={()=>onOpen(t)}>Open chat <ArrowRight size={14}/></Button></td>
+        </tr>;})}</tbody></table></div>:<Empty icon={Filter} title="No matching requests" body="No conversations match the selected status filter." action={<Button kind="outline" onClick={()=>setStatusFilter('all')}>Show all requests</Button>}/>}
+      </>:<Empty icon={MessageCircle} title="Nothing here just yet" body="When you contact our team, your support requests and updates will appear here." action={<Button kind="outline" onClick={()=>setTab('contact')}>Contact customer care <ArrowRight size={16}/></Button>}/>}</section>
+    </div>
       :<section className="section-card order-section"><div className="section-heading"><div><div className="eyebrow">LET'S GET THIS SORTED</div><h2>What do you need help with?</h2><p>Choose one of your recent orders to start a conversation.</p></div><Pill tone="green">Step 1 of 2</Pill></div>
         {orders.length?<><div className="order-grid">{orders.slice(0,5).map(o=><button type="button" key={o.order_id} className={`order-card ${order?.order_id===o.order_id?'selected':''}`} onClick={()=>setOrder(o)}><div className="order-card-top"><span className="order-icon"><Package size={19}/></span><span className="radio-dot">{order?.order_id===o.order_id&&<span/>}</span></div><b>Order #{o.order_id}</b><small>{date(o.order_date)}</small><div className="order-card-bottom"><Pill tone={o.order_status==='delivered'?'green':'neutral'}>{pretty(o.order_status)}</Pill><strong>{money(o.total_amount,o.currency||'INR')}</strong></div><div className="order-items">{(o.items||[]).slice(0,2).map((it,i)=><span key={i}>{it.product_name||it.name||'Item'}{i===0&&(o.items||[]).length>1?' · ':''}</span>)}</div></button>)}</div>
         <div className="order-continue"><span>{order?`Order #${order.order_id} selected`:'Select an order to continue'}</span><Button disabled={!order||busy} onClick={()=>onContact(order)}>{busy?'Starting…':<>Start a conversation <ArrowRight size={16}/></>}</Button></div></>:<Empty icon={Package} title="No recent orders found" body="You can still contact customer care about an account, payment or general issue." action={<Button disabled={busy} onClick={()=>onContact(null)}>{busy?'Starting…':'Create a support request'} <ArrowRight size={16}/></Button>}/> }
@@ -229,10 +306,10 @@ function CustomerHome({identity,tickets,orders,onContact,onLogout,busy,error,onC
     <div className="customer-assurance"><ShieldCheck size={17}/><span>Your information is private and only visible to the support team handling your request.</span></div>
   </main><Footer/></div>;
 }
-function CustomerTicket({ticket:t}){
+function CustomerTicket({ticket:t,onOpen,busy}){
  const [expanded,setExpanded]=useState(false);
  const status=t.status||t.ticket_status||'open';const tone=['resolved','closed'].includes(status)?'green':status==='under_review'?'amber':'blue';
- return <div className="customer-ticket"><button type="button" className="customer-ticket-main" onClick={()=>setExpanded(v=>!v)}><span className="ticket-type-icon"><FileText size={18}/></span><span className="customer-ticket-info"><b>{t.subject||`Support request ${t.ticket_number||''}`}</b><small>{t.ticket_number||`Temporary conversation`} · {date(t.created_at)}</small></span><Pill tone={tone}>{pretty(status)}</Pill><ChevronDown className={expanded?'rotated':''} size={17}/></button>{expanded&&<div className="ticket-expanded"><div><small>Order reference</small><b>{t.order_id?`#${t.order_id}`:'Not linked'}</b></div><div><small>Request type</small><b>{pretty(t.ticket_type||'temporary')}</b></div>{t.priority&&<div><small>Priority</small><b>{pretty(t.priority)}</b></div>}{t.resolution_notes&&<p>{t.resolution_notes}</p>}</div>}</div>
+ return <div className="customer-ticket"><button type="button" className="customer-ticket-main" onClick={()=>setExpanded(v=>!v)}><span className="ticket-type-icon"><FileText size={18}/></span><span className="customer-ticket-info"><b>{t.subject||`Support request ${t.ticket_number||''}`}</b><small>{t.ticket_number||`Temporary conversation`} · {date(t.created_at)}</small></span><Pill tone={tone}>{pretty(status)}</Pill><ChevronDown className={expanded?'rotated':''} size={17}/></button>{expanded&&<div className="ticket-expanded"><div><small>Order reference</small><b>{t.order_id?`#${t.order_id}`:'Not linked'}</b></div><div><small>Request type</small><b>{pretty(t.ticket_type||'temporary')}</b></div>{t.priority&&<div><small>Priority</small><b>{pretty(t.priority)}</b></div>}{t.resolution_notes&&<p>{t.resolution_notes}</p>}<div><Button kind="outline" size="small" disabled={busy} onClick={()=>onOpen(t)}>Open conversation <ArrowRight size={14}/></Button></div></div>}</div>
 }
 
 function CustomerChat({identity,support,onSend,onResolve,onBack,onLogout,busy,error}){
@@ -262,7 +339,7 @@ function StaffHome({identity,tickets,allTickets,counts,filters,setFilters,tab,se
   <main className={`ticket-workspace ${mobileDetail?'hide-mobile':''}`}><div className="workspace-head"><div><div className="eyebrow">SUPPORT DESK</div><h1>{tab==='intervention'?'Needs your attention':tab==='official'?'Official tickets':tab==='temporary'?'Temporary conversations':'All tickets'}</h1><p>Review customer conversations and decide what needs to happen next.</p></div><div className="workspace-actions"><Button kind="outline" size="small" onClick={()=>setShowFilters(v=>!v)}><SlidersHorizontal size={16}/> Filters</Button><Button kind="outline" size="small" onClick={onRefresh}><Activity size={16}/> Refresh</Button></div></div>
    <ErrorNote message={error} onClose={onClearError}/>
    {showFilters&&<div className="filter-panel"><div className="filter-grid"><label>Status<select value={filters.status} onChange={e=>changeFilter('status',e.target.value)}><option value="">All statuses</option>{['open','awaiting_customer','under_review','resolved','closed'].map(x=><option key={x} value={x}>{pretty(x)}</option>)}</select></label><label>Type<select value={filters.ticket_type} onChange={e=>changeFilter('ticket_type',e.target.value)}><option value="">All types</option><option value="official">Official</option><option value="temporary">Temporary</option></select></label><label>Priority<select value={filters.priority} onChange={e=>changeFilter('priority',e.target.value)}><option value="">All priorities</option>{['low','medium','high','urgent'].map(x=><option key={x} value={x}>{pretty(x)}</option>)}</select></label><label>Intervention<select value={filters.intervention} onChange={e=>changeFilter('intervention',e.target.value)}><option value="">Any</option><option value="true">Required</option><option value="false">Not required</option></select></label><label>Assigned team<input value={filters.assigned_team} onChange={e=>changeFilter('assigned_team',e.target.value)} placeholder="Exact team name"/></label><label>Category<input value={filters.category} onChange={e=>changeFilter('category',e.target.value)} placeholder="Exact category"/></label></div><div className="filter-footer"><button type="button" className="text-button" onClick={onClearFilters}>Clear all</button><Button size="small" onClick={onRefresh}>Apply filters</Button></div></div>}
-   <div className="ticket-search"><Search size={17}/><input placeholder="Search by ticket, customer name or ID" value={filters.search} onChange={e=>changeFilter('search',e.target.value)} onKeyDown={e=>e.key==='Enter'&&onRefresh()}/><button type="button" onClick={onRefresh}>Search</button></div>
+   <div className="ticket-search"><Search size={17}/><input placeholder="Search by ticket, order ID, customer name or ID" value={filters.search} onChange={e=>changeFilter('search',e.target.value)} onKeyDown={e=>e.key==='Enter'&&onRefresh()}/><button type="button" onClick={onRefresh}>Search</button></div>
    <div className="ticket-table-head"><span>CASE / CUSTOMER</span><span>TYPE</span><span>PRIORITY</span><span>STATUS</span><span>LAST ACTIVITY</span></div>
    <div className="staff-ticket-list">{tickets.length?tickets.map(t=><button type="button" key={t.conversation_id} className={`staff-ticket-row ${selected?.conversation_id===t.conversation_id?'selected':''}`} onClick={()=>selectTicket(t)}><span className="case-cell"><span className="case-icon">{t.human_intervention_required?<AlertCircle size={17}/>:<MessageCircle size={17}/>}</span><span><b>{t.ticket_number||'Temporary conversation'}</b><small>{t.first_name} {t.last_name} · #{t.customer_id}</small></span></span><span><Pill>{pretty(t.ticket_type)}</Pill></span><span><Pill tone={t.priority==='urgent'||t.priority==='high'?'amber':'neutral'}>{pretty(t.priority||'—')}</Pill></span><span><Pill tone={statusTone(t.status)}>{pretty(t.status)}</Pill></span><span className="activity-cell">{date(t.last_activity_at)}</span></button>):<Empty icon={Filter} title="No matching tickets" body="Try changing your filters or search terms."/>}</div>
    <div className="list-foot">Showing {tickets.length} {tickets.length===1?'case':'cases'} · Sorted by attention and latest activity</div>

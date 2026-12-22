@@ -235,7 +235,7 @@ def main() -> None:
                 message_rows,
             )
             connection.executemany(
-                "INSERT INTO tickets VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", TICKETS
+                "INSERT INTO tickets (ticket_id, customer_id, conversation_id, order_id, category, priority, ticket_status, assigned_team, subject, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", TICKETS
             )
 
             event_rows = [

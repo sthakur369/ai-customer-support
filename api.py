@@ -16,16 +16,19 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import Any
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field, field_validator
 
-from config.settings import MAX_QUERY_LENGTH
+from config.settings import (
+    LOGIN_RATE_LIMIT_BLOCK_SECONDS, LOGIN_RATE_LIMIT_MAX_FAILURES,
+    LOGIN_RATE_LIMIT_WINDOW_SECONDS, MAX_QUERY_LENGTH,
+)
 from database.db import (
-    DB_PATH, check_db, get_recent_customer_orders, start_db, stop_db, validate_login,
+    DB_PATH, check_db, ensure_seeded_db, get_recent_customer_orders, start_db, stop_db, validate_login,
 )
 from app.ticket_service import (
     append_message, close_conversation, create_conversation, get_active_conversation,
@@ -36,8 +39,40 @@ from app.support_pipeline import _handle_customer_turn, startup
 TOKEN_TTL_SECONDS = int(os.getenv("API_SESSION_TTL_SECONDS", "900"))
 bearer = HTTPBearer(auto_error=False)
 _runtime: dict[str, Any] = {"ready": False, "error": None, "started_at": None}
-_login_attempts: dict[str, list[float]] = {}
+_login_attempts: dict[str, dict[str, Any]] = {}
 _login_lock = threading.Lock()
+
+
+def check_login_rate(client_ip: str) -> None:
+    now = time.time()
+    with _login_lock:
+        entry = _login_attempts.get(client_ip)
+        if not entry:
+            return
+        blocked_until = entry.get("blocked_until", 0.0)
+        if blocked_until > now:
+            raise HTTPException(
+                status_code=429,
+                detail=f"Too many login attempts. Try again in {LOGIN_RATE_LIMIT_BLOCK_SECONDS} seconds.",
+            )
+        if blocked_until and now >= blocked_until:
+            _login_attempts.pop(client_ip, None)
+
+
+def record_login_failure(client_ip: str) -> None:
+    now = time.time()
+    with _login_lock:
+        entry = _login_attempts.setdefault(client_ip, {"attempts": [], "blocked_until": 0.0})
+        recent = [t for t in entry["attempts"] if now - t < LOGIN_RATE_LIMIT_WINDOW_SECONDS]
+        recent.append(now)
+        entry["attempts"] = recent
+        if len(recent) >= LOGIN_RATE_LIMIT_MAX_FAILURES:
+            entry["blocked_until"] = now + LOGIN_RATE_LIMIT_BLOCK_SECONDS
+
+
+def clear_login_failures(client_ip: str) -> None:
+    with _login_lock:
+        _login_attempts.pop(client_ip, None)
 
 
 def _api_connection():
@@ -141,6 +176,7 @@ def _revoke_token(credentials: HTTPAuthorizationCredentials | None) -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    ensure_seeded_db()
     initialize_support_schema()
     _init_api_sessions()
     init_portal_tables()
@@ -149,10 +185,15 @@ async def lifespan(app: FastAPI):
         if not db_health.get("ok"):
             raise RuntimeError("Customer database is not reachable.")
         # Loads ML + LLM client + embedding/reranker + Chroma once per process.
-        startup()
-        _runtime.update(ready=True, error=None, started_at=datetime.now(timezone.utc).isoformat())
+        component_checks = startup() or {}
+        _runtime.update(
+            ready=True,
+            error=None,
+            started_at=datetime.now(timezone.utc).isoformat(),
+            checks=component_checks,
+        )
     except Exception as exc:
-        _runtime.update(ready=False, error=type(exc).__name__)
+        _runtime.update(ready=False, error=type(exc).__name__, checks={})
         # Keep the process alive so /health can explain readiness failure.
     yield
     _runtime["ready"] = False
@@ -175,6 +216,14 @@ app.add_middleware(
 )
 
 
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception):
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "Something went wrong on our side. Please try again in a moment."},
+    )
+
+
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
     response = await call_next(request)
@@ -193,7 +242,7 @@ class StartSessionRequest(BaseModel):
     @classmethod
     def valid_customer_id(cls, value):
         value = value.strip()
-        if not value.isdigit():
+        if not (value.isascii() and value.isdigit()):
             raise ValueError("Customer ID must contain digits only.")
         return value
 
@@ -220,14 +269,50 @@ class ChatRequest(BaseModel):
         return value
 
 
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon():
+    return Response(status_code=204)
+
+
 @app.get("/health")
 def health():
     db = check_db()
+    db_ok = bool(db.get("ok", False))
+    api_key = os.getenv("OPENAI_API_KEY", "").strip()
+    if not api_key or api_key.lower().startswith("your_") or "placeholder" in api_key.lower():
+        llm_ok, llm_detail = False, "OPENAI_API_KEY is missing or still a placeholder."
+    else:
+        try:
+            from llm.client import get_client
+            from config.settings import LLM_MODEL
+            get_client().with_options(timeout=3.0).models.retrieve(LLM_MODEL)
+            llm_ok, llm_detail = True, f"Verified active ({LLM_MODEL})."
+        except Exception as exc:
+            llm_ok, llm_detail = False, f"LLM check failed ({type(exc).__name__})."
+    saved_checks = _runtime.get("checks") or {}
+    checks = {
+        "database": {"ok": db_ok, "detail": "Connected." if db_ok else "Customer database is not reachable."},
+        "ML/DL Model": saved_checks.get("ML/DL Model", {"ok": bool(_runtime["ready"]), "detail": "Loaded." if _runtime["ready"] else f"Startup failed ({_runtime['error'] or 'not initialized'})."}),
+        "llm": {"ok": llm_ok, "detail": llm_detail},
+        "rag": saved_checks.get("rag", {"ok": bool(_runtime["ready"]), "detail": "Ready." if _runtime["ready"] else "Not initialized."}),
+    }
+    culprits = [name for name, info in checks.items() if not info["ok"]]
+    if not _runtime["ready"] and not culprits:
+        culprits.append("startup")
+    is_ready = bool(_runtime["ready"]) and not culprits
+    description = (
+        "All systems operational."
+        if is_ready
+        else "; ".join(
+            f"{name}: {checks[name]['detail']}" if name in checks else f"startup: {_runtime['error'] or 'not ready'}"
+            for name in culprits
+        )
+    )
     return {
-        "status": "ready" if _runtime["ready"] and db.get("ok") else "not_ready",
-        "models_loaded": _runtime["ready"],
-        "database": db.get("ok", False),
-        "startup_error": _runtime["error"],
+        "status": "ready" if is_ready else "not_ready",
+        "description": description,
+        "culprit": culprits,
+        "checks": checks,
     }
 
 
@@ -235,35 +320,25 @@ def health():
 def start_support_session(payload: StartSessionRequest, request: Request):
     """Customer Care button calls this once to create/resume a support session."""
     client_ip = request.client.host if request.client else "unknown"
-    now = time.time()
-    with _login_lock:
-        recent = [stamp for stamp in _login_attempts.get(client_ip, []) if now - stamp < 300]
-        if len(recent) >= 10:
-            raise HTTPException(status_code=429, detail="Too many login attempts. Try again in five minutes.")
-        recent.append(now)
-        _login_attempts[client_ip] = recent
+    check_login_rate(client_ip)
     if not _runtime["ready"]:
         raise HTTPException(status_code=503, detail="Support service is still starting.")
     conn = start_db()
     try:
         login = validate_login(payload.customer_id, payload.order_id or "", conn)
         if not login.get("ok"):
+            record_login_failure(client_ip)
             raise HTTPException(status_code=401, detail=login["message"])
+        clear_login_failures(client_ip)
         customer_id = login["customer_id"]
         existing = get_active_conversation(customer_id, login.get('order_id'))
-        if existing and existing["status"] == "under_review":
-            raise HTTPException(
-                status_code=409,
-                detail={"message": "An active support ticket is already being reviewed.",
-                        "ticket_number": existing["ticket_number"]},
-            )
         if existing:
             conversation = existing
         else:
             created = create_conversation(customer_id, login.get("order_id"))
             if not created.get("ok"):
                 existing = get_active_conversation(customer_id, login.get('order_id'))
-                if not existing or existing["status"] == "under_review":
+                if not existing:
                     raise HTTPException(status_code=409, detail="Could not create a support session.")
                 conversation = existing
             else:

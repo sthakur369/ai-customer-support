@@ -8,10 +8,11 @@ import subprocess
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
-REPORTS = ROOT / "reports"
-SCRIPTS = [("Frontend", ROOT / "tests" / "test_frontend.py"),
-           ("Backend, database and security", ROOT / "tests" / "test_backend.py")]
+TESTS_DIR = Path(__file__).resolve().parent
+ROOT = TESTS_DIR.parent
+REPORTS = TESTS_DIR / "reports"
+SCRIPTS = [("Frontend", TESTS_DIR / "test_frontend.py"),
+           ("Backend, database and security", TESTS_DIR / "test_backend.py")]
 
 def main() -> int:
     REPORTS.mkdir(exist_ok=True)
@@ -65,8 +66,8 @@ def main() -> int:
     (REPORTS / "summary_test_report.md").write_text("\n".join(summary) + "\n", encoding="utf-8")
     print(f"OVERALL: {status}")
     print(f"COUNTS: {counts['PASS']} passed, {counts['FAIL']} failed, {counts['SKIP']} skipped")
-    print("REPORT: reports/detailed_test_report.md")
-    print("REPORT: reports/summary_test_report.md")
+    print("REPORT: tests/reports/detailed_test_report.md")
+    print("REPORT: tests/reports/summary_test_report.md")
     return 1 if failed_scripts or counts["FAIL"] else 0
 
 if __name__ == "__main__":

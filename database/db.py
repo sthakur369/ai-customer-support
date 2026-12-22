@@ -35,6 +35,25 @@ def _read_only_authorizer(action: int, arg1: str | None, arg2: str | None,
     return sqlite3.SQLITE_OK
 
 
+def ensure_seeded_db() -> bool:
+    """Create and seed the demo SQLite database if it is missing or uninitialized."""
+    needs_seed = not DB_PATH.is_file()
+    if not needs_seed:
+        conn = sqlite3.connect(DB_PATH, timeout=5.0)
+        try:
+            row = conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='customers'"
+            ).fetchone()
+            needs_seed = row is None
+        finally:
+            conn.close()
+    if needs_seed:
+        from database.ingest_data import main as seed_db
+        seed_db()
+        return True
+    return False
+
+
 def start_db() -> sqlite3.Connection:
     """Open and return a read-only connection. Caller must pass it to stop_db()."""
     if not DB_PATH.is_file():
@@ -122,7 +141,7 @@ def validate_login(
 
     if not raw_customer_id:
         return {"ok": False, "message": "Customer ID is required."}
-    if not raw_customer_id.isdigit():
+    if not (raw_customer_id.isascii() and raw_customer_id.isdigit()):
         return {"ok": False, "message": "Customer ID must contain digits only."}
     if len(raw_customer_id) > 10:
         return {"ok": False, "message": "Customer ID is too long."}

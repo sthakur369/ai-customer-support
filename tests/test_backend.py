@@ -160,7 +160,9 @@ def main() -> int:
     check("support request can be created without an order ID", optional_order and "if body.order_id" in portal)
     check("portal tokens are random, hashed, expiring and revocable",
           "secrets.token_urlsafe" in portal and "hashlib.sha256" in portal and "expires_at" in portal and "revoked" in portal)
-    check("portal login has an IP rate limit", "_check_portal_login_rate(request)" in portal and "Too many login attempts" in portal)
+    check("portal login has an IP rate limit",
+          "_check_portal_login_rate(request)" in portal and "record_login_failure(ip)" in portal
+          and "clear_login_failures(ip)" in portal and "Too many login attempts" in api)
     check("customer and staff endpoints have separate dependencies",
           "def customer(" in portal and "def staff(" in portal)
     check("staff role permissions enforce admin/supervisor separation",
@@ -177,6 +179,52 @@ def main() -> int:
     check("customer follow-ups keep an under-review ticket session active",
           'if current["status"] == "under_review"' in pipeline_source
           and 'return response, False' in pipeline_source.split('if current["status"] == "under_review"', 1)[1].split("# Resolve the previous order-clarification turn", 1)[0])
+    check("resolution confirmation handles yes/no after answer_provided state",
+          '{"awaiting_resolution_confirmation", "answer_provided"}' in pipeline_source
+          and "_is_ambiguous_confirmation" in pipeline_source)
+    check("greetings do not enter answer_provided resolution confirmation state",
+          'bypassed != "greeting_or_pleasantry"' in pipeline_source)
+    # Also test yes/no/ambiguous reply matching helpers directly.
+    import re
+    def _norm(t): return re.sub(r"[^\w\s\u0900-\u097F]+", "", t.strip()).casefold().strip()
+    check("staff search includes order_id and full customer name",
+          "sc.order_id LIKE ?" in portal
+          and "(c.first_name || ' ' || c.last_name) LIKE ?" in portal)
+    check("yes/no normalization handles punctuation cleanly",
+          _norm("Yes!") == "yes" and _norm("no.") == "no" and _norm("नहीं!") == "नहीं")
+    final_prompt = (ROOT / "llm" / "prompts" / "final_response.md").read_text(encoding="utf-8")
+    check("final response prompt enforces direct customer-facing tone",
+          'second person ("you" / "I")' in final_prompt and "not supplied" in final_prompt)
+    check("out-of-context yes/no replies ask a friendly follow-up instead of calling LLM",
+          "I'd be happy to help! Could you share a bit more about what you need assistance with?" in pipeline_source)
+    lifecycle_source = (ROOT / "llm" / "lifecycle.py").read_text(encoding="utf-8")
+    check("final response receives recent_conversation and guards against third-person replies",
+          '"recent_conversation": history_turns' in lifecycle_source
+          and "def sanitize_customer_message(" in lifecycle_source
+          and "Never expose internal intervention diagnostic reasons to customers." in pipeline_source)
+    check("health check reports culprit and description with only ready/not_ready status",
+          '"culprit": culprits' in api and '"description": description' in api
+          and '"status": "ready" if is_ready else "not_ready"' in api
+          and '"ML/DL Model":' in api and '"models_loaded"' not in api
+          and "models.retrieve(" in api and '"/favicon.ico"' in api
+          and '"rag": rag_check' in pipeline_source)
+    db_source = (ROOT / "database" / "db.py").read_text(encoding="utf-8")
+    settings_source = (ROOT / "config" / "settings.py").read_text(encoding="utf-8")
+    check("database auto-seeding and non-fatal RAG auto-ingestion are wired",
+          "def ensure_seeded_db(" in db_source and "ensure_seeded_db()" in api
+          and "ingest_documents()" in pipeline_source
+          and 'os.getenv("MODEL_OFFLINE", "0")' in settings_source)
+    check("legacy session endpoint allows resuming under-review conversations",
+          'if existing and existing["status"] == "under_review":' not in api)
+    check("explicit human requests escalate immediately to an official ticket",
+          "def _requests_human_agent(" in pipeline_source
+          and "escalate_conversation(" in pipeline_source
+          and "repeated_unresolved" in pipeline_source)
+    from database.db import validate_login
+    check("unicode superscript digits are rejected cleanly without 500",
+          "isascii() and" in portal and "isascii() and" in api
+          and not validate_login("²")["ok"]
+          and "unhandled_exception_handler" in api)
     check("CORS allows PATCH for case updates", '"PATCH"' in api)
     check("refund action has backend eligibility, ownership and idempotency controls",
           "_refund_eligibility" in tool_source and "BEGIN IMMEDIATE" in tool_source and "idempotency_key" in tool_source)

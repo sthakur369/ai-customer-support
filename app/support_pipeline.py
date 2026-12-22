@@ -10,7 +10,7 @@ from model_training.inference import predict_query, _artifacts, _hf_artifacts
 from llm.client import get_client
 from llm.lifecycle import (
     security_assessment, route_to_rag, compose_final_response, build_admin_packet,
-    enforce_retrieved_policy_escalation,
+    enforce_retrieved_policy_escalation, sanitize_customer_message,
 )
 from rag.service import load_rag_runtime, load_document_catalog, retrieve_and_rerank
 from database.db import (start_db, stop_db, check_db, validate_login,
@@ -29,7 +29,7 @@ def show(stage: str, payload: dict) -> None:
     print(json.dumps(payload, ensure_ascii=False, indent=2))
 
 
-def startup() -> None:
+def startup() -> dict:
     print("\nCustomer Support | AI Support")
     print("Loading configured models...", flush=True)
     if ACTIVE_ML_MODEL == "huggingface":
@@ -38,25 +38,59 @@ def startup() -> None:
         _hf_artifacts()
     else:
         _artifacts()
-    get_client()  # Initialize the provider client; no request is sent yet.
-    print(f"ML: {ACTIVE_ML_MODEL} | LLM: {LLM_MODEL}")
     try:
-        runtime = load_rag_runtime()
-        if runtime:
-            count = runtime[2].count()
-            print(f"RAG: ready ({count} indexed chunks)" if count else "RAG: initialized (0 indexed chunks; ingest policies before policy questions)")
-        else:
-            print("RAG: disabled")
+        get_client()  # Initialize the provider client; no request is sent yet.
     except Exception as exc:
-        print(f"RAG: unavailable at startup ({type(exc).__name__}); policy queries will fail safely")
+        print(f"[WARN] LLM client not ready at startup ({type(exc).__name__}); check OPENAI_API_KEY.")
+    print(f"ML: {ACTIVE_ML_MODEL} | LLM: {LLM_MODEL}")
+    rag_check = {"ok": True, "detail": "RAG is disabled by configuration."}
+    if RAG_ENABLED:
+        try:
+            runtime = load_rag_runtime()
+            if runtime:
+                count = runtime[2].count()
+                if count == 0:
+                    from config.settings import PDF_DIR
+                    if any(PDF_DIR.glob("*.pdf")):
+                        print("[RAG] Vector collection is empty; ingesting policy PDFs...")
+                        from rag.main import ingest_documents
+                        ingest_documents()
+                        count = runtime[2].count()
+                    else:
+                        print(f"[INFO] RAG: no policy PDFs found in {PDF_DIR}; skipping auto-ingestion.")
+                        rag_check = {
+                            "ok": False,
+                            "detail": "No policy PDFs found to index yet (add PDFs to rag/data/generated_files).",
+                        }
+                if count:
+                    rag_check = {"ok": True, "detail": f"Ready ({count} indexed chunks)."}
+                    print(f"RAG: ready ({count} indexed chunks)")
+                elif rag_check["ok"]:
+                    rag_check = {"ok": False, "detail": "RAG initialized with 0 indexed chunks."}
+                    print("RAG: initialized (0 indexed chunks; ingest policies before policy questions)")
+            else:
+                rag_check = {"ok": False, "detail": "RAG runtime returned empty."}
+                print("RAG: unavailable")
+        except Exception as exc:
+            rag_check = {"ok": False, "detail": f"RAG unavailable ({type(exc).__name__})."}
+            print(f"[WARN] RAG startup/auto-ingest skipped ({type(exc).__name__}); continuing.")
+    else:
+        print("RAG: disabled")
     catalog_count = len(load_document_catalog())
     print(f"Knowledge documents: {catalog_count} | ML intervention confidence: {ML_INTERVENTION_CONFIDENCE_THRESHOLD:.2f}")
     print(f"RAG window: vector top-k={VECTOR_TOP_K} -> reranker top-k={RERANK_TOP_K} | max context={MAX_CONTEXT_CHARS} chars")
     print("Ready. Type 'exit' to quit.\n")
+    return {
+        "ML/DL Model": {
+            "ok": True,
+            "detail": f"Loaded active model: {ACTIVE_ML_MODEL} (set by ML_MODEL in .env).",
+        },
+        "rag": rag_check,
+    }
 
 
 def answer_question(question: str, customer_id: int, order_id: str | None,
-                    db_connection) -> dict:
+                    db_connection, recent_conversation: list[dict] | None = None) -> dict:
     total_started = time.perf_counter()
     if not question.strip():
         return {"status": "REFUSED", "message": "Please enter a question.", "latency_seconds": 0.0}
@@ -130,8 +164,9 @@ def answer_question(question: str, customer_id: int, order_id: str | None,
         return {"status": "ESCALATED", "admin_evidence": admin,
                 "total_latency_seconds": round(time.perf_counter()-total_started, 4)}
     if intervention["decision"] == "CLARIFY":
+        # Never expose internal intervention diagnostic reasons to customers.
         response = {"status": "NEEDS_CLARIFICATION", "decision": "CLARIFY",
-                    "message": intervention.get("reason") or "Could you share a little more detail?",
+                    "message": "Could you share a little more detail about what you need help with? I can help with your orders, deliveries, payments, or returns.",
                     "evidence": intervention.get("evidence", []), "citations": [],
                     "human_intervention_required": False,
                     "latency_seconds": round(time.perf_counter()-total_started, 4)}
@@ -210,7 +245,8 @@ def answer_question(question: str, customer_id: int, order_id: str | None,
     show("VERIFIED CUSTOMER CONTEXT", customer_context)
 
     final, final_latency = compose_final_response(
-        question, ml, intervention, routing, retrieval, customer_context
+        question, ml, intervention, routing, retrieval, customer_context,
+        recent_conversation=recent_conversation,
     )
     final["stage_latencies_seconds"] = {
         "ml": ml_latency,
@@ -300,12 +336,40 @@ def choose_order(customer_id: int, db_connection) -> str | None:
         print("Please enter one of the displayed numbers, or 0 to continue without an order.")
 
 
+def _normalize_reply(text: str) -> str:
+    return re.sub(r"[^\w\s\u0900-\u097F]+", "", text.strip()).casefold().strip()
+
+
 def _is_yes(text: str) -> bool:
-    return text.strip().casefold() in {"yes", "y", "yeah", "yep", "resolved", "haan", "ha", "जी हाँ"}
+    return _normalize_reply(text) in {
+        "yes", "y", "yeah", "yep", "yup", "resolved", "all good",
+        "yes resolved", "issue resolved", "it is resolved", "haan", "ha", "जी हाँ",
+    }
 
 
 def _is_no(text: str) -> bool:
-    return text.strip().casefold() in {"no", "n", "nope", "not yet", "not resolved", "nahi", "नहीं"}
+    return _normalize_reply(text) in {
+        "no", "n", "nope", "not yet", "not resolved", "not fixed",
+        "still broken", "still an issue", "nahi", "नहीं",
+    }
+
+
+def _requests_human_agent(text: str) -> bool:
+    low = text.strip().casefold()
+    if re.search(r"\b(?:do not|don't|dont|no need to|not)\s+(?:escalate|connect|transfer)\b", low):
+        return False
+    return bool(re.search(
+        r"\b(?:human|real person|live agent|support agent|customer care executive|manager|supervisor|representative)\b"
+        r"|\b(?:escalate|connect me|transfer me|hand(?:ed)? over)\b",
+        low,
+    ))
+
+
+def _is_ambiguous_confirmation(text: str) -> bool:
+    return _normalize_reply(text) in {
+        "ok", "okay", "k", "hmm", "hm", "maybe", "idk", "sure",
+        "fine", "clear", "done", "alright", "not sure",
+    }
 
 
 def _assistant_message(response: dict) -> str:
@@ -370,6 +434,41 @@ def _handle_customer_turn(question: str, session: dict, conversation: dict,
         print(response["message"])
         return response, False
 
+    # Direct human-escalation request: convert temporary chat to an official
+    # ticket immediately without running ML/RAG/LLM calculations.
+    if _requests_human_agent(question):
+        recent_turns = (current.get("conversation") or [])[-8:]
+        transcript = "\n".join(
+            f"{item.get('role', 'unknown')}: {str(item.get('message', ''))[:500]}"
+            for item in recent_turns
+        )
+        reason = "Customer requested to speak with a human support agent."
+        escalated = escalate_conversation(
+            conversation_id,
+            reason,
+            f"{reason}\nRecent conversation:\n{transcript}",
+            category="general",
+            priority="high",
+            assigned_team="Customer Support",
+        )
+        if escalated.get("ok"):
+            response = {
+                "status": "ESCALATED",
+                "decision": "ESCALATE",
+                "human_intervention_required": True,
+                "human_intervention_reason": reason,
+                "ticket_number": escalated["ticket_number"],
+                "message": (
+                    f"I've escalated your ticket to our support team. "
+                    f"Your official ticket number is {escalated['ticket_number']}, "
+                    "and someone from our team will connect with you soon."
+                ),
+                "citations": [],
+            }
+            _persist_response(conversation_id, response)
+            print(response["message"])
+            return response, False
+
     # Resolve the previous order-clarification turn deterministically.
     if state.get("kind") == "pending_order_clarification":
         match = re.search(r"\bORD-[A-Z0-9-]+\b", question, re.IGNORECASE)
@@ -389,7 +488,7 @@ def _handle_customer_turn(question: str, session: dict, conversation: dict,
             return response, False
         original_question = state.get("original_question") or "Please help me with my order."
         response = answer_question(original_question, session["customer_id"], order_id, db_connection)
-    elif state.get("kind") == "awaiting_resolution_confirmation":
+    elif state.get("kind") in {"awaiting_resolution_confirmation", "answer_provided"}:
         if _is_yes(question):
             response = {
                 "status": "RESOLVED",
@@ -428,7 +527,7 @@ def _handle_customer_turn(question: str, session: dict, conversation: dict,
 
             print(response["message"])
             return response, True
-            
+
         if _is_no(question):
             update_state(conversation_id, {}, status="open")
             response = {"status": "CONTINUE",
@@ -436,14 +535,37 @@ def _handle_customer_turn(question: str, session: dict, conversation: dict,
             append_message(conversation_id, "assistant", response["message"])
             print(response["message"])
             return response, False
-        response = {"status": "NEEDS_CLARIFICATION",
-                    "message": "Please reply yes if the issue is resolved, or no if you still need help."}
+
+        if _is_ambiguous_confirmation(question):
+            update_state(conversation_id, {"kind": "awaiting_resolution_confirmation"},
+                         status="awaiting_customer")
+            response = {"status": "NEEDS_CLARIFICATION",
+                        "message": "Just to confirm — is your issue resolved (reply yes or no), or do you have another question?"}
+            _persist_response(conversation_id, response)
+            print(response["message"])
+            return response, False
+
+        # Not a yes/no/ambiguous reply: treat it as a normal follow-up question.
+        update_state(conversation_id, {}, status="open")
+        recent_history = (current.get("conversation") or [])[-6:]
+        response = answer_question(question, session["customer_id"],
+                                   conversation.get("order_id"), db_connection,
+                                   recent_conversation=recent_history)
+    elif _is_yes(question) or _is_no(question) or _is_ambiguous_confirmation(question):
+        response = {
+            "status": "NEEDS_CLARIFICATION",
+            "decision": "CLARIFY",
+            "message": "I'd be happy to help! Could you share a bit more about what you need assistance with?",
+            "citations": [],
+        }
         _persist_response(conversation_id, response)
         print(response["message"])
         return response, False
     else:
+        recent_history = (current.get("conversation") or [])[-6:]
         response = answer_question(question, session["customer_id"],
-                                   conversation.get("order_id"), db_connection)
+                                   conversation.get("order_id"), db_connection,
+                                   recent_conversation=recent_history)
 
     status = response.get("status")
     consistency_warnings = response.get("data_consistency_warnings") or []
@@ -455,10 +577,20 @@ def _handle_customer_turn(question: str, session: dict, conversation: dict,
         )
     )
     consistency_requires_review = bool(consistency_warnings) and order_specific_question
+    prior_customer_turns = [
+        m for m in (current.get("conversation") or [])
+        if m.get("role") == "customer" and not is_small_talk(str(m.get("message", "")))
+    ]
+    repeated_unresolved = (
+        current.get("ticket_type") == "temporary"
+        and len(prior_customer_turns) >= 2
+        and status in {"CANNOT_ANSWER", "NEEDS_CLARIFICATION"}
+    )
     requires_human_review = (
         status == "ESCALATED"
         or bool(response.get("human_intervention_required"))
         or consistency_requires_review
+        or repeated_unresolved
     )
 
 
@@ -555,11 +687,13 @@ def _handle_customer_turn(question: str, session: dict, conversation: dict,
             "original_question": question,
         }, status="awaiting_customer")
     elif status == "ANSWERED":
-        # Keep the conversation open without forcing a typed yes/no after each reply.
-        update_state(conversation_id, {"kind": "answer_provided"},
-                     status="awaiting_customer")
-        response["resolution_confirmation_required"] = True
-        _replace_last_assistant_message(conversation_id, _assistant_message(response))
+        bypassed = (response.get("technical_diagnostics") or {}).get("pipeline_bypassed")
+        if bypassed != "greeting_or_pleasantry":
+            # Keep the conversation open without forcing a typed yes/no after each reply.
+            update_state(conversation_id, {"kind": "answer_provided"},
+                         status="awaiting_customer")
+            response["resolution_confirmation_required"] = True
+            _replace_last_assistant_message(conversation_id, _assistant_message(response))
     print(_assistant_message(response))
     return response, False
 

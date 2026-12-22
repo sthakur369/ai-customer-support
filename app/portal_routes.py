@@ -5,7 +5,10 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field, field_validator
-from api import _api_connection, bearer, _issue_token
+from api import (
+    _api_connection, bearer, _issue_token,
+    check_login_rate, record_login_failure, clear_login_failures,
+)
 from database.db import start_db, stop_db, validate_login, get_recent_customer_orders
 from app.ticket_service import (get_conversation, get_active_conversation, create_conversation,
     select_order, append_message, close_conversation, update_state)
@@ -19,8 +22,8 @@ class LoginBody(BaseModel):
     @classmethod
     def clean_user_id(cls, value):
         value = value.strip()
-        if not value.isdigit():
-            raise ValueError("Enter a numeric demo ID.")
+        if not (value.isascii() and value.isdigit()):
+            raise ValueError("Please enter a valid numeric ID")
         return value
 
 
@@ -85,19 +88,9 @@ class UpdateBody(BaseModel):
         return value
 
 
-_login_attempts: dict[str, list[float]] = {}
-_login_lock = threading.Lock()
-
-
 def _check_portal_login_rate(request: Request):
     ip = request.client.host if request.client else "unknown"
-    now = time.time()
-    with _login_lock:
-        recent = [stamp for stamp in _login_attempts.get(ip, []) if now - stamp < 300]
-        if len(recent) >= 10:
-            raise HTTPException(429, "Too many login attempts. Try again in five minutes.")
-        recent.append(now)
-        _login_attempts[ip] = recent
+    check_login_rate(ip)
 
 
 def init_portal_tables():
@@ -178,6 +171,7 @@ def staff(a=Depends(auth)):
 @router.post('/login')
 def login(body: LoginBody, request: Request):
     _check_portal_login_rate(request)
+    ip = request.client.host if request.client else "unknown"
     uid = body.user_id
     c = _api_connection()
     try:
@@ -185,6 +179,7 @@ def login(body: LoginBody, request: Request):
     finally:
         c.close()
     if u:
+        clear_login_failures(ip)
         return {'token': issue_portal_token('staff', staff_id=uid, role=u['role']),
                 'user_type': 'staff', 'role': u['role'], 'display_name': u['display_name']}
     db = start_db()
@@ -193,7 +188,9 @@ def login(body: LoginBody, request: Request):
     finally:
         stop_db(db)
     if not result.get('ok'):
+        record_login_failure(ip)
         raise HTTPException(401, 'ID not recognised. Please try again.')
+    clear_login_failures(ip)
     return {'token': issue_portal_token('customer', customer_id=result['customer_id']),
             'user_type': 'customer', 'role': 'customer',
             'display_name': f"{result['customer']['first_name']} {result['customer']['last_name']}".strip(),
@@ -283,7 +280,8 @@ def contact(body:SelectOrderBody,a=Depends(customer)):
 def customer_conversation(cid:str,a=Depends(customer)):
     conv=get_conversation(cid,a['customer_id'])
     if not conv:raise HTTPException(404,'Ticket not found.')
-    return {'session_id':cid,'ticket_number':conv['ticket_number'],'status':conv['status'],'ticket_type':conv['ticket_type'],'messages':_customer_safe_messages(conv)}
+    active=conv['status'] not in {'closed','resolved'}
+    return {'session_id':cid,'ticket_number':conv['ticket_number'],'status':conv['status'],'ticket_type':conv['ticket_type'],'order_id':conv.get('order_id'),'session_token':_issue_token(cid,a['customer_id']) if active else None,'messages':_customer_safe_messages(conv)}
 
 @router.get('/staff/tickets')
 def staff_tickets(status:str|None=None,ticket_type:str|None=None,priority:str|None=None,assigned_team:str|None=None,category:str|None=None,intervention:bool|None=None,search:str|None=None,a=Depends(staff)):
@@ -294,7 +292,8 @@ def staff_tickets(status:str|None=None,ticket_type:str|None=None,priority:str|No
     if category:sql+=' AND COALESCE(t.category,sc.category)=?';p.append(category)
     if intervention is not None:sql+=' AND sc.human_intervention_required=?';p.append(int(intervention))
     if search:
-        sql+=' AND (sc.ticket_number LIKE ? OR CAST(sc.customer_id AS TEXT) LIKE ? OR c.first_name LIKE ? OR c.last_name LIKE ?)';p += [f'%{search}%']*4
+        term=f'%{search.strip()}%'
+        sql+=" AND (sc.ticket_number LIKE ? OR CAST(sc.customer_id AS TEXT) LIKE ? OR sc.order_id LIKE ? OR c.first_name LIKE ? OR c.last_name LIKE ? OR (c.first_name || ' ' || c.last_name) LIKE ?)";p += [term]*6
     sql+=' ORDER BY sc.human_intervention_required DESC,sc.last_activity_at DESC LIMIT 500';c=_api_connection()
     try:
         rows=[dict(x) for x in c.execute(sql,p).fetchall()]; counts={x['status']:x['n'] for x in c.execute('SELECT status,COUNT(*) n FROM support_conversations GROUP BY status')}

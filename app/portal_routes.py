@@ -385,10 +385,10 @@ def staff_update(cid:str,body:UpdateBody,a=Depends(staff)):
             else:
                 r=update_state(cid,conv.get('state',{}),body.status)
                 if not r.get('ok'):raise HTTPException(409,r.get('error','Unable to update ticket.'))
-        if body.intervention_required is not None:
-            c=_api_connection()
-            try:c.execute('UPDATE support_conversations SET human_intervention_required=?,last_activity_at=?,version=version+1 WHERE conversation_id=?',(int(body.intervention_required),now,cid))
-            finally:c.close()
+    if body.intervention_required is not None:
+        c=_api_connection()
+        try:c.execute('UPDATE support_conversations SET human_intervention_required=?,last_activity_at=?,version=version+1 WHERE conversation_id=?',(int(body.intervention_required),now,cid))
+        finally:c.close()
     # Supervisor-only triage fields apply to temporary conversations too.
     if a['role']=='supervisor' and any(v is not None for v in [body.priority,body.assigned_team,body.category]):
         c=_api_connection()

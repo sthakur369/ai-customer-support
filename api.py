@@ -181,14 +181,18 @@ async def lifespan(app: FastAPI):
     _init_api_sessions()
     init_portal_tables()
     try:
-        close_inactive_conversations(INACTIVE_CHAT_TIMEOUT_MINUTES)
+        closed = close_inactive_conversations(INACTIVE_CHAT_TIMEOUT_MINUTES)
+        if closed:
+            print(f"[CLEANUP] Closed {closed} expired temporary conversation(s) on startup.")
     except Exception:
         pass
     timeout_stop = threading.Event()
     def _inactive_sweep():
         while not timeout_stop.wait(30):
             try:
-                close_inactive_conversations(INACTIVE_CHAT_TIMEOUT_MINUTES)
+                closed = close_inactive_conversations(INACTIVE_CHAT_TIMEOUT_MINUTES)
+                if closed:
+                    print(f"[CLEANUP] Closed {closed} inactive temporary conversation(s).")
             except Exception:
                 pass
     threading.Thread(target=_inactive_sweep, daemon=True).start()

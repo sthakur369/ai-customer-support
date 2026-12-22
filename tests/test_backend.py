@@ -250,6 +250,9 @@ def main() -> int:
     inf_source = (ROOT / "model_training" / "inference.py").read_text(encoding="utf-8")
     check("English words please and order are not treated as hinglish markers",
           '"please", "order"' not in inf_source)
+    check("customer PII JSON logs are gated behind DEBUG_LOGS",
+          'os.getenv("DEBUG_LOGS", "0")' in settings_source
+          and "if not DEBUG_LOGS:" in pipeline_source)
     check("CORS allows PATCH for case updates", '"PATCH"' in api)
     check("refund action has backend eligibility, ownership and idempotency controls",
           "_refund_eligibility" in tool_source and "BEGIN IMMEDIATE" in tool_source and "idempotency_key" in tool_source)

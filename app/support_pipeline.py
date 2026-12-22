@@ -4,7 +4,7 @@ import re
 import time
 import threading
 
-from config.settings import (ACTIVE_ML_MODEL, LLM_MODEL, LLM_PROVIDER, EMBEDDING_MODEL, RERANKER_MODEL, RAG_ENABLED, ML_INTERVENTION_CONFIDENCE_THRESHOLD,
+from config.settings import (ACTIVE_ML_MODEL, DEBUG_LOGS, LLM_MODEL, LLM_PROVIDER, EMBEDDING_MODEL, RERANKER_MODEL, RAG_ENABLED, ML_INTERVENTION_CONFIDENCE_THRESHOLD,
                               MAX_QUERY_LENGTH, VECTOR_TOP_K, RERANK_TOP_K, MAX_CONTEXT_CHARS)
 from model_training.inference import predict_query, _artifacts, _hf_artifacts
 from llm.client import get_client
@@ -25,6 +25,8 @@ from app.message_routing import is_small_talk, small_talk_response
 
 
 def show(stage: str, payload: dict) -> None:
+    if not DEBUG_LOGS:
+        return
     print(f"\n[{stage}]")
     print(json.dumps(payload, ensure_ascii=False, indent=2))
 
@@ -258,9 +260,7 @@ def _run_ai_pipeline(question: str, customer_id: int, order_id: str | None,
                     "total_latency_seconds": round(time.perf_counter()-total_started, 4)}
 
     print("5/5 Composing customer response", end="... ", flush=True)
-    # Fetch only this logged-in customer's relevant context after RAG has completed.
-    # The database helpers constrain every query by the authenticated customer ID.
-    # customer_context = get_customer_context(customer_id, order_id, db_connection)
+    # Customer context is already verified and loaded above.
     if customer_context is None:
         response = {
             "status": "ERROR",
@@ -269,7 +269,6 @@ def _run_ai_pipeline(question: str, customer_id: int, order_id: str | None,
         }
         show("CUSTOMER CONTEXT ERROR", response)
         return response
-    show("VERIFIED CUSTOMER CONTEXT", customer_context)
 
     final, final_latency = compose_final_response(
         question, ml, intervention, routing, retrieval, customer_context,
@@ -317,6 +316,7 @@ def _run_ai_pipeline(question: str, customer_id: int, order_id: str | None,
         final["status"] = "ESCALATED"
         final["decision"] = "ESCALATE"
         final["admin_evidence"] = admin
+    print(f"done ({final['total_latency_seconds']}s | status={final.get('status')})")
     show("FINAL RESPONSE", final)
     return final
 

@@ -2,7 +2,7 @@
 
 A full-stack AI customer support demo with ML classification, security screening, policy RAG, customer-scoped tools, and a staff case-management dashboard.
 
-Supports both **OpenAI** and **Google Gemini** (native `google-genai` SDK) — switch providers easily in `.env`.
+Supports both **OpenAI** and **Google Gemini** — you can switch providers easily in `.env`.
 
 ---
 

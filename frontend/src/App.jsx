@@ -72,7 +72,7 @@ export default function App(){
 
   const toastTimer=useRef(null);
   const notify=(message)=>{setToast(message);if(toastTimer.current)window.clearTimeout(toastTimer.current);toastTimer.current=window.setTimeout(()=>setToast(''),4500);};
-  const logout=()=>{if(token)request('/api/logout',{token,method:'POST'}).catch(()=>{});setIdentity(null);setToken('');setSupport(null);setScreen('login');setError('');notify('Signed out.');};
+  const logout=()=>{if(!window.confirm('Are you sure you want to sign out?'))return;if(token)request('/api/logout',{token,method:'POST'}).catch(()=>{});setIdentity(null);setToken('');setSupport(null);setScreen('login');setError('');notify('Signed out.');};
 
   async function login(userId){
     setBusy(true);setError('');
@@ -155,6 +155,7 @@ export default function App(){
   }
   async function resolveSupport(){
     if(!support)return;
+    if(!window.confirm('Mark this issue as resolved and close the conversation?'))return;
     setBusy(true);setError('');
     try{
       await request('/api/resolve',{token:support.token,method:'POST'});
@@ -196,6 +197,9 @@ export default function App(){
   }
   async function staffUpdate(patch){
     if(!selectedTicket?.conversation_id)return false;
+    if(patch?.status==='closed'&&!window.confirm('Are you sure you want to close this case?'))return false;
+    if(patch?.status==='resolved'&&!window.confirm('Are you sure you want to mark this case as resolved?'))return false;
+    if(patch?.intervention_required===false&&!window.confirm('Clear the human review flag on this case?'))return false;
     setBusy(true);setError('');
     try{
       await request(`/api/staff/tickets/${selectedTicket.conversation_id}`,{token,method:'PATCH',body:JSON.stringify(patch)});

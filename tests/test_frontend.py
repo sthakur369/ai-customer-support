@@ -45,6 +45,11 @@ def main() -> int:
         ("customer history separates active requests with status filters and sorting", "activeTickets" in source and "filter-pill" in source and "toggleSort" in source),
         ("frontend formats validation and unexpected errors cleanly without status codes", "formatErrorMessage" in source and "Request failed (" not in source),
         ("frontend renders success toast notifications", 'className="toast"' in source and "notify(" in source),
+        ("major close/resolve/clear-review/logout actions ask for confirmation",
+         "Are you sure you want to close this case?" in source
+         and "Mark this issue as resolved" in source
+         and "Clear the human review flag" in source
+         and "Are you sure you want to sign out?" in source),
         ("customer can create a support request without an order", "onContact(null)" in source and "Create a support request" in source),
         ("intervention action explains its effect", "Request human review" in source and "Clear human review" in source and "Flag this when the AI should stop handling the case" in source),
         ("browser bundle does not contain a standard OpenAI API key", "OPENAI_API_KEY" not in source),

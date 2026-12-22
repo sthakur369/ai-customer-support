@@ -1,9 +1,9 @@
 # Automated test report
 
-- Started: 2026-12-22T17:41:33+05:30
-- Finished: 2026-12-22T17:41:41+05:30
+- Started: 2026-12-22T17:48:42+05:30
+- Finished: 2026-12-22T17:48:55+05:30
 - Overall: **PASSED WITH SKIPS**
-- Results: **86 passed · 0 failed · 1 skipped**
+- Results: **87 passed · 0 failed · 1 skipped**
 
 This report records checks actually executed. Skipped checks are not counted as passes.
 
@@ -24,10 +24,11 @@ This report records checks actually executed. Skipped checks are not counted as 
 - PASS: customer history separates active requests with status filters and sorting
 - PASS: frontend formats validation and unexpected errors cleanly without status codes
 - PASS: frontend renders success toast notifications
+- PASS: major close/resolve/clear-review/logout actions ask for confirmation
 - PASS: customer can create a support request without an order
 - PASS: intervention action explains its effect
 - PASS: browser bundle does not contain a standard OpenAI API key
-- PASS: Vite production build — > support-portal@1.0.0 build | > vite build |  | [36mvite v6.4.6 [32mbuilding for production...[36m[39m | transforming... | [32m✓[39m 1577 modules transformed. | rendering chunks... | computing gzip size... | [2mdist/[22m[32mindex.html                 [39m[1m[2m  0.80 kB[22m[1m[22m[2m │ gzip:  0.42 kB[22m | [2mdist/[22m[35massets/index-euZVFCAb.css  [39m[1m[2m 30.44 kB[22m[1m[22m[2m │ gzip:  7.10 kB[22m | [2mdist/[22m[36massets/index-BD_fVl10.js   [39m[1m[2m195.80 kB[22m[1m[22m[2m │ gzip: 59.76 kB[22m | [32m✓ built in 4.76s[39m
+- PASS: Vite production build — > support-portal@1.0.0 build | > vite build |  | [36mvite v6.4.6 [32mbuilding for production...[36m[39m | transforming... | [32m✓[39m 1577 modules transformed. | rendering chunks... | computing gzip size... | [2mdist/[22m[32mindex.html                 [39m[1m[2m  0.80 kB[22m[1m[22m[2m │ gzip:  0.42 kB[22m | [2mdist/[22m[35massets/index-euZVFCAb.css  [39m[1m[2m 30.44 kB[22m[1m[22m[2m │ gzip:  7.10 kB[22m | [2mdist/[22m[36massets/index-CsLmjl6w.js   [39m[1m[2m196.25 kB[22m[1m[22m[2m │ gzip: 59.87 kB[22m | [32m✓ built in 7.57s[39m
 - SKIP: Browser smoke test — Python Playwright is not installed
 - PASS: simple greeting uses the deterministic fast-path classifier
 - PASS: greeting classifier does not swallow a real support question
@@ -119,10 +120,11 @@ PASS: customer can open old conversations from history
 PASS: customer history separates active requests with status filters and sorting
 PASS: frontend formats validation and unexpected errors cleanly without status codes
 PASS: frontend renders success toast notifications
+PASS: major close/resolve/clear-review/logout actions ask for confirmation
 PASS: customer can create a support request without an order
 PASS: intervention action explains its effect
 PASS: browser bundle does not contain a standard OpenAI API key
-PASS: Vite production build — > support-portal@1.0.0 build | > vite build |  | [36mvite v6.4.6 [32mbuilding for production...[36m[39m | transforming... | [32m✓[39m 1577 modules transformed. | rendering chunks... | computing gzip size... | [2mdist/[22m[32mindex.html                 [39m[1m[2m  0.80 kB[22m[1m[22m[2m │ gzip:  0.42 kB[22m | [2mdist/[22m[35massets/index-euZVFCAb.css  [39m[1m[2m 30.44 kB[22m[1m[22m[2m │ gzip:  7.10 kB[22m | [2mdist/[22m[36massets/index-BD_fVl10.js   [39m[1m[2m195.80 kB[22m[1m[22m[2m │ gzip: 59.76 kB[22m | [32m✓ built in 4.76s[39m
+PASS: Vite production build — > support-portal@1.0.0 build | > vite build |  | [36mvite v6.4.6 [32mbuilding for production...[36m[39m | transforming... | [32m✓[39m 1577 modules transformed. | rendering chunks... | computing gzip size... | [2mdist/[22m[32mindex.html                 [39m[1m[2m  0.80 kB[22m[1m[22m[2m │ gzip:  0.42 kB[22m | [2mdist/[22m[35massets/index-euZVFCAb.css  [39m[1m[2m 30.44 kB[22m[1m[22m[2m │ gzip:  7.10 kB[22m | [2mdist/[22m[36massets/index-CsLmjl6w.js   [39m[1m[2m196.25 kB[22m[1m[22m[2m │ gzip: 59.87 kB[22m | [32m✓ built in 7.57s[39m
 SKIP: Browser smoke test — Python Playwright is not installed
 ```
 ## Backend, database and security

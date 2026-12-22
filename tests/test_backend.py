@@ -301,8 +301,8 @@ def main() -> int:
     check("example configuration contains only an API-key placeholder", "OPENAI_API_KEY=your_openai_api_key_here" in example)
     check("local environment file is excluded from Git", ".env" in ignored)
     requirements = (ROOT / "requirements.txt").read_text(encoding="utf-8")
-    check("Python requirements use real line breaks and include the Realtime SDK",
-          r"\n" not in requirements and "openai>=2.6.0" in requirements
+    check("Python requirements use real line breaks and include LLM SDKs",
+          r"\n" not in requirements and "openai" in requirements and "google-genai" in requirements
           and len([line for line in requirements.splitlines() if line.strip()]) >= 10)
     return 0
 

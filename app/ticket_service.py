@@ -298,6 +298,7 @@ def close_conversation(conversation_id: str, reason: str,
         row["last_activity_at"] = row["closed_at"]
         row["closure_reason"] = reason
         row["resolution_notes"] = notes
+        row["human_intervention_required"] = 0
         row["state"] = {}
         return {"status": row["status"], "closure_reason": reason}
     return _mutate(conversation_id, mutate)

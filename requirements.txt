@@ -1,6 +1,6 @@
 pandas
 numpy
-openai>=2.6.0
+openai
 google-genai
 python-dotenv
 fastapi

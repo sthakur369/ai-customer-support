@@ -6,6 +6,23 @@ Supports both **OpenAI** and **Google Gemini** — you can switch providers easi
 
 ---
 
+## Table of Contents
+
+- [Quick Start (Windows PowerShell)](#quick-start-windows-powershell)
+  - [Requirements](#requirements)
+  - [1. First-time setup](#1-first-time-setup)
+  - [2. Start the Backend (Terminal 1)](#2-start-the-backend-terminal-1)
+  - [3. Start the Frontend (Terminal 2)](#3-start-the-frontend-terminal-2)
+  - [4. Open the App](#4-open-the-app)
+- [Demo Logins](#demo-logins)
+- [How It Works](#how-it-works)
+- [Automated Tests](#automated-tests)
+- [⭐ New Improvements (What Changed & How to Test)](#new-improvements-what-changed--how-to-test)
+  - [Feedback Points (1–32)](#feedback-points-132)
+  - [Additional Improvements](#additional-improvements)
+  
+---
+
 ## Quick Start (Windows PowerShell)
 
 ### Requirements
@@ -112,9 +129,11 @@ You can also run `python tests\test_frontend.py` or `python tests\test_backend.p
 
 ---
 
-## New Improvements (What Changed & How to Test)
+<a id="new-improvements-what-changed--how-to-test"></a>
+## ⭐ New Improvements (What Changed & How to Test) ✨
 
-Every improvement below includes a short explanation and simple steps so you can test it yourself right away.
+> **🔥 What's New:** Includes **32 resolved feedback points** plus major UI, security, and multi-provider upgrades — each with step-by-step testing instructions.
+
 
 ### Feedback Points (1–32)
 
@@ -307,5 +326,3 @@ Every improvement below includes a short explanation and simple steps so you can
 - **Tidy project setup:** Cleaned unused packages from `requirements.txt`, organized `.env.example` into 4 clear sections, moved Python imports cleanly to file tops, and placed the test runner and reports inside `tests\`.
 
   *How to test: Open `.env.example`, `requirements.txt`, and run `python tests\run_all_tests.py`.*
-
-  

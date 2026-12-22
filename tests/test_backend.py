@@ -276,6 +276,9 @@ def main() -> int:
     check("final response guards against false completed-refund claims",
           "has_processed_refund" in lifecycle_source
           and "no money has been refunded or transferred yet" in lifecycle_source)
+    check("category and assigned_team are validated against allowlists",
+          "ALLOWED_CATEGORIES" in portal and "ALLOWED_TEAMS" in portal
+          and "Please select a valid category." in portal)
     check("CORS allows PATCH for case updates", '"PATCH"' in api)
     check("refund action has backend eligibility, ownership and idempotency controls",
           "_refund_eligibility" in tool_source and "BEGIN IMMEDIATE" in tool_source and "idempotency_key" in tool_source)

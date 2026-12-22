@@ -56,6 +56,10 @@ def main() -> int:
          "support?.status==='awaiting_customer'" in compact and "I'm done, close this conversation" in source and "resolution_pending" not in source),
         ("session persists across page refresh using per-tab sessionStorage",
          "window.sessionStorage.setItem" in source and "window.sessionStorage.removeItem" in source and "readSavedSession" in source),
+        ("supervisor category and assigned team use clean select dropdowns",
+         "CATEGORY_OPTIONS" in source and "TEAM_OPTIONS" in source
+         and "All teams" in source and "All categories" in source
+         and "Exact team name" not in source and "Exact category" not in source),
         ("customer can create a support request without an order", "onContact(null)" in compact and "Contact Support" in source and "General support" in source),
         ("intervention action explains its effect", "Request human review" in source and "Clear human review" in source and "Flag this when the AI should stop handling the case" in source),
         ("browser bundle does not contain a standard OpenAI API key", "OPENAI_API_KEY" not in source),

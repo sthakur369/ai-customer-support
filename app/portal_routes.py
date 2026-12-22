@@ -73,6 +73,18 @@ class ReplyBody(BaseModel):
         return value
 
 
+ALLOWED_CATEGORIES = {
+    "general", "order_status", "shipping_delay", "payment_failure",
+    "payment_verification", "refund", "return_policy", "damaged_item",
+    "account_access", "product_safety",
+}
+ALLOWED_TEAMS = {
+    "Customer Support", "Payments", "Payment Operations",
+    "Logistics Team", "Returns & Refunds", "Knowledge Support",
+    "Trust & Safety", "legal_support",
+}
+
+
 class UpdateBody(BaseModel):
     status: str | None = None
     priority: str | None = None
@@ -95,7 +107,31 @@ class UpdateBody(BaseModel):
             raise ValueError("Invalid priority.")
         return value
 
-    @field_validator("assigned_team", "category", "resolution_notes")
+    @field_validator("category")
+    @classmethod
+    def valid_category(cls, value):
+        if value is None:
+            return value
+        value = value.strip()
+        if not value:
+            return None
+        if value not in ALLOWED_CATEGORIES:
+            raise ValueError("Please select a valid category.")
+        return value
+
+    @field_validator("assigned_team")
+    @classmethod
+    def valid_assigned_team(cls, value):
+        if value is None:
+            return value
+        value = value.strip()
+        if not value:
+            return None
+        if value not in ALLOWED_TEAMS:
+            raise ValueError("Please select a valid assigned team.")
+        return value
+
+    @field_validator("resolution_notes")
     @classmethod
     def clean_text_fields(cls, value):
         if value is None:

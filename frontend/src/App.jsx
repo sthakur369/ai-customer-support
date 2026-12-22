@@ -70,8 +70,9 @@ export default function App(){
   const [staffTab,setStaffTab]=useState('all');
   const [detailTab,setDetailTab]=useState('conversation');
 
-  const notify=(message)=>{setToast(message);window.setTimeout(()=>setToast(''),2800);};
-  const logout=()=>{if(token)request('/api/logout',{token,method:'POST'}).catch(()=>{});setIdentity(null);setToken('');setSupport(null);setScreen('login');setError('');};
+  const toastTimer=useRef(null);
+  const notify=(message)=>{setToast(message);if(toastTimer.current)window.clearTimeout(toastTimer.current);toastTimer.current=window.setTimeout(()=>setToast(''),4500);};
+  const logout=()=>{if(token)request('/api/logout',{token,method:'POST'}).catch(()=>{});setIdentity(null);setToken('');setSupport(null);setScreen('login');setError('');notify('Signed out.');};
 
   async function login(userId){
     setBusy(true);setError('');
@@ -85,6 +86,7 @@ export default function App(){
         const [t,o]=await Promise.all([request('/api/customer/tickets',{token:data.token}),request('/api/customer/orders',{token:data.token})]);
         setCustomerTickets(t.tickets||[]);setOrders(o.orders||[]);
       }
+      notify(`Signed in as ${data.user_type==='staff' ? pretty(data.role) : (data.display_name || 'user')}.`);
     }catch(e){setError(e.message||'Unable to sign in. Check the ID and try again.');}
     finally{setBusy(false);}
   }
@@ -185,8 +187,9 @@ export default function App(){
     setBusy(true);setError('');
     try{
       await request(`/api/staff/tickets/${selectedTicket.conversation_id}/reply`,{token,method:'POST',body:JSON.stringify({message:message.trim()})});
+      notify('Reply sent to customer.');
       const d=await request(`/api/staff/tickets/${selectedTicket.conversation_id}`,{token});
-      setStaffDetail(d);await loadStaff();notify('Reply sent to customer.');return true;
+      setStaffDetail(d);await loadStaff();return true;
     }catch(e){setError(e.message||'Could not send the reply. Please try again.');return false;}
     finally{setBusy(false);}
   }
@@ -195,8 +198,9 @@ export default function App(){
     setBusy(true);setError('');
     try{
       await request(`/api/staff/tickets/${selectedTicket.conversation_id}`,{token,method:'PATCH',body:JSON.stringify(patch)});
+      notify(patch?.status==='closed'?'Case closed.':'Ticket updated.');
       const d=await request(`/api/staff/tickets/${selectedTicket.conversation_id}`,{token});
-      setStaffDetail(d);await loadStaff();notify('Ticket updated.');return true;
+      setStaffDetail(d);await loadStaff();return true;
     }catch(e){setError(e.message||'Could not update this case. Please try again.');return false;}
     finally{setBusy(false);}
   }
@@ -208,11 +212,12 @@ export default function App(){
     return true;
   }),[staffTickets,staffTab]);
 
-  if(screen==='login') return <Login onLogin={login} busy={busy} error={error}/>;
-  if(identity?.user_type==='customer'&&screen==='customer') return <CustomerHome identity={identity} tickets={customerTickets} orders={orders} onContact={beginContact} onOpen={openConversation} onLogout={logout} busy={busy} error={error} onClearError={()=>setError('')}/>;
-  if(identity?.user_type==='customer'&&screen==='chat') return <CustomerChat identity={identity} support={support} onSend={sendMessage} onResolve={resolveSupport} onBack={()=>{setScreen('customer');refreshCustomer();}} onLogout={logout} busy={busy} error={error}/>;
-  if(identity?.user_type==='staff') return <StaffHome identity={identity} tickets={filteredTickets} allTickets={staffTickets} counts={counts} filters={staffFilters} setFilters={setStaffFilters} tab={staffTab} setTab={setStaffTab} detail={staffDetail} selected={selectedTicket} detailTab={detailTab} setDetailTab={setDetailTab} onOpen={openStaffTicket} onBack={()=>{setSelectedTicket(null);setStaffDetail(null);}} onLogout={logout} onRefresh={()=>loadStaff()} onClearFilters={clearStaffFilters} onReply={staffReply} onUpdate={staffUpdate} busy={busy} error={error} onClearError={()=>setError('')}/>;
-  return null;
+  let view=null;
+  if(screen==='login') view=<Login onLogin={login} busy={busy} error={error}/>;
+  else if(identity?.user_type==='customer'&&screen==='customer') view=<CustomerHome identity={identity} tickets={customerTickets} orders={orders} onContact={beginContact} onOpen={openConversation} onLogout={logout} busy={busy} error={error} onClearError={()=>setError('')}/>;
+  else if(identity?.user_type==='customer'&&screen==='chat') view=<CustomerChat identity={identity} support={support} onSend={sendMessage} onResolve={resolveSupport} onBack={()=>{setScreen('customer');refreshCustomer();}} onLogout={logout} busy={busy} error={error}/>;
+  else if(identity?.user_type==='staff') view=<StaffHome identity={identity} tickets={filteredTickets} allTickets={staffTickets} counts={counts} filters={staffFilters} setFilters={setStaffFilters} tab={staffTab} setTab={setStaffTab} detail={staffDetail} selected={selectedTicket} detailTab={detailTab} setDetailTab={setDetailTab} onOpen={openStaffTicket} onBack={()=>{setSelectedTicket(null);setStaffDetail(null);}} onLogout={logout} onRefresh={()=>loadStaff()} onClearFilters={clearStaffFilters} onReply={staffReply} onUpdate={staffUpdate} busy={busy} error={error} onClearError={()=>setError('')}/>;
+  return <>{view}{toast&&<div className="toast" role="status" aria-live="polite"><CheckCircle2 size={15}/><span>{toast}</span></div>}</>;
 }
 
 function Login({onLogin,busy,error}){

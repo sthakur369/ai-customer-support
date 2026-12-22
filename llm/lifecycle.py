@@ -1,6 +1,7 @@
 """LLM decision stages and final customer response composition."""
-import uuid
+import re
 import unicodedata
+import uuid
 from datetime import datetime, timezone
 from config.settings import ML_INTERVENTION_CONFIDENCE_THRESHOLD
 from llm.client import ask_json
@@ -193,7 +194,6 @@ _POLICY_PATTERNS = (
 
 def _database_fact_only(question: str, customer_context: dict | None) -> bool:
     """Identify factual account lookups that must use verified DB data, not RAG."""
-    import re
     text = unicodedata.normalize("NFKC", str(question or "")).casefold()
     if not isinstance(customer_context, dict) or not customer_context.get("customer"):
         return False
@@ -307,7 +307,6 @@ def enforce_retrieved_policy_escalation(question: str, intervention: dict, retri
 def sanitize_customer_message(text: str,
                               fallback: str = "I want to make sure I help with the right thing — could you tell me a bit more about what you need assistance with?") -> tuple[str, bool]:
     """Ensure internal third-person diagnostic text is never shown to the customer."""
-    import re
     cleaned = str(text or "").strip()
     if not cleaned:
         return fallback, True
@@ -378,7 +377,6 @@ def compose_final_response(question: str, ml: dict, intervention: dict, routing:
     result["human_intervention_reason"] = intervention.get("reason")
     result["decision"] = "RESPOND" if result.get("status") == "ANSWERED" else "CLARIFY"
     message = str(result.get("message") or "").strip()
-    import re
     if not result["human_intervention_required"]:
         claims_handoff = re.search(
             r"\b(?:i have|we have|has been|was) (?:already )?(?:escalated|forwarded|handed over)\b|"

@@ -7,13 +7,17 @@ stored hashed, and scoped to one support conversation.
 from __future__ import annotations
 
 import hashlib
+import logging
 import os
+import re
 import secrets
 import sqlite3
-import time
+import sys
 import threading
+import time
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
@@ -25,6 +29,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from config.settings import (
     ENABLE_LEGACY_SESSION_API, INACTIVE_CHAT_TIMEOUT_MINUTES,
+    LLM_MODEL, LLM_PROVIDER,
     LOGIN_RATE_LIMIT_BLOCK_SECONDS, LOGIN_RATE_LIMIT_MAX_FAILURES,
     LOGIN_RATE_LIMIT_WINDOW_SECONDS, MAX_QUERY_LENGTH,
 )
@@ -34,8 +39,10 @@ from database.db import (
 from app.ticket_service import (
     append_message, close_conversation, close_inactive_conversations,
     create_conversation, get_active_conversation, get_conversation, initialize_support_schema,
+    select_order,
 )
 from app.support_pipeline import _handle_customer_turn, startup
+from llm.client import get_client
 
 TOKEN_TTL_SECONDS = int(os.getenv("API_SESSION_TTL_SECONDS", str(INACTIVE_CHAT_TIMEOUT_MINUTES * 60)))
 bearer = HTTPBearer(auto_error=False)
@@ -177,8 +184,31 @@ def _revoke_token(credentials: HTTPAuthorizationCredentials | None) -> None:
         conn.close()
 
 
+LOG_DIR = Path(__file__).resolve().parent / "logs"
+LOG_FILE = LOG_DIR / "app.log"
+
+
+def _configure_file_logging() -> None:
+    """Create logs/app.log fresh on every app startup and capture server + app logs."""
+    LOG_DIR.mkdir(parents=True, exist_ok=True)
+    # Truncate old logs on startup so only fresh logs remain.
+    LOG_FILE.write_text("", encoding="utf-8")
+    formatter = logging.Formatter("%(asctime)s | %(levelname)s | %(name)s | %(message)s")
+    handler = logging.FileHandler(LOG_FILE, mode="w", encoding="utf-8")
+    handler.setFormatter(formatter)
+    for name in ("", "uvicorn", "uvicorn.error", "uvicorn.access"):
+        logger = logging.getLogger(name)
+        logger.handlers = [h for h in logger.handlers if not (isinstance(h, logging.FileHandler) and Path(h.baseFilename) == LOG_FILE)]
+        logger.addHandler(handler)
+        if name == "" and logger.level > logging.INFO:
+            logger.setLevel(logging.INFO)
+        elif logger.level == logging.NOTSET:
+            logger.setLevel(logging.INFO)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    _configure_file_logging()
     ensure_seeded_db()
     initialize_support_schema()
     _init_api_sessions()
@@ -272,7 +302,7 @@ class StartSessionRequest(BaseModel):
         if value is None or not value.strip():
             return None
         value = value.strip().upper()
-        if not __import__("re").fullmatch(r"ORD-[A-Z0-9-]{1,55}", value):
+        if not re.fullmatch(r"ORD-[A-Z0-9-]{1,55}", value):
             raise ValueError("Enter a valid order ID.")
         return value
 
@@ -298,7 +328,6 @@ def favicon():
 def health():
     db = check_db()
     db_ok = bool(db.get("ok", False))
-    from config.settings import LLM_MODEL, LLM_PROVIDER
     key_name = "GEMINI_API_KEY" if LLM_PROVIDER == "gemini" else "OPENAI_API_KEY"
     api_key = os.getenv(key_name, "").strip()
     if LLM_PROVIDER not in {"openai", "gemini"}:
@@ -307,7 +336,6 @@ def health():
         llm_ok, llm_detail = False, f"{key_name} is missing or still a placeholder."
     else:
         try:
-            from llm.client import get_client
             if LLM_PROVIDER == "gemini":
                 get_client().models.get(model=LLM_MODEL)
             else:
@@ -375,7 +403,6 @@ def start_support_session(payload: StartSessionRequest, request: Request):
             else:
                 conversation = get_conversation(created["conversation_id"], customer_id)
         if login.get("order_id") and conversation.get("order_id") != login["order_id"]:
-            from app.ticket_service import select_order
             selected = select_order(conversation["conversation_id"], customer_id, login["order_id"])
             if not selected.get("ok"):
                 raise HTTPException(status_code=400, detail=selected.get("error"))

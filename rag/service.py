@@ -1,4 +1,5 @@
 """RAG retrieval and reranking only; answer generation lives in the LLM layer."""
+import json
 import time
 from functools import lru_cache
 
@@ -8,7 +9,6 @@ from config.settings import (
 
 @lru_cache(maxsize=1)
 def load_document_catalog() -> list[dict]:
-    import json
     if not MANIFEST_PATH.exists():
         return []
     data = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))

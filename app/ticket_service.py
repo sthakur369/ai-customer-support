@@ -7,9 +7,11 @@ The existing read-only customer database API remains unchanged.
 from __future__ import annotations
 
 import json
+import logging
 import sqlite3
+import time
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -362,7 +364,6 @@ def escalate_conversation(conversation_id: str, reason: str,
 
 def close_inactive_conversations(timeout_minutes: int = 15) -> int:
     """Close expired temporary chats. Safe to run repeatedly from a worker."""
-    from datetime import timedelta
     cutoff = (datetime.now(timezone.utc) - timedelta(minutes=timeout_minutes)).isoformat(timespec="seconds")
     conn = _connect()
     try:
@@ -394,8 +395,6 @@ def close_inactive_conversations(timeout_minutes: int = 15) -> int:
 
 def run_timeout_worker(interval_seconds: int = 30, timeout_minutes: int = 15) -> None:
     """Run as a separate process in deployments; safe to run alongside app workers."""
-    import time
-    import logging
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     initialize_support_schema()
     logging.info("Support ticket timeout worker started (timeout=%s minutes).", timeout_minutes)

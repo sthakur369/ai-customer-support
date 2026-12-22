@@ -4,9 +4,10 @@ import re
 import time
 import threading
 
-from config.settings import (ACTIVE_ML_MODEL, DEBUG_LOGS, LLM_MODEL, LLM_PROVIDER, EMBEDDING_MODEL, RERANKER_MODEL, RAG_ENABLED, ML_INTERVENTION_CONFIDENCE_THRESHOLD,
+from config.settings import (ACTIVE_ML_MODEL, DEBUG_LOGS, LLM_MODEL, LLM_PROVIDER, EMBEDDING_MODEL, PDF_DIR, RERANKER_MODEL, RAG_ENABLED, ML_INTERVENTION_CONFIDENCE_THRESHOLD,
                               MAX_QUERY_LENGTH, VECTOR_TOP_K, RERANK_TOP_K, MAX_CONTEXT_CHARS)
 from model_training.inference import predict_query, _artifacts, _hf_artifacts
+from model_training.model_downloader import ensure_hf_model_ready
 from llm.client import get_client
 from llm.lifecycle import (
     security_assessment, route_to_rag, compose_final_response, build_admin_packet,
@@ -19,6 +20,7 @@ from app.ticket_service import (
     initialize_support_schema, create_conversation, get_conversation,
     get_active_conversation, append_message, update_state, select_order,
     close_conversation, escalate_conversation, close_inactive_conversations,
+    replace_last_assistant_message,
 )
 from app.order_context import resolve_order_context
 from app.message_routing import is_small_talk, small_talk_response
@@ -35,7 +37,6 @@ def startup() -> dict:
     print("\nCustomer Support | AI Support")
     print("Loading configured models...", flush=True)
     if ACTIVE_ML_MODEL == "huggingface":
-        from model_training.model_downloader import ensure_hf_model_ready
         ensure_hf_model_ready()
         _hf_artifacts()
     else:
@@ -43,10 +44,8 @@ def startup() -> dict:
     try:
         get_client()  # Initialize the provider client; no request is sent yet.
     except Exception as exc:
-        from config.settings import LLM_PROVIDER
         key_name = "GEMINI_API_KEY" if LLM_PROVIDER == "gemini" else "OPENAI_API_KEY"
         print(f"[WARN] LLM client not ready at startup ({type(exc).__name__}); check {key_name}.")
-    from config.settings import LLM_PROVIDER
     print(f"ML: {ACTIVE_ML_MODEL} | LLM: {LLM_PROVIDER} ({LLM_MODEL})")
     rag_check = {"ok": True, "detail": "RAG is disabled by configuration."}
     if RAG_ENABLED:
@@ -55,7 +54,6 @@ def startup() -> dict:
             if runtime:
                 count = runtime[2].count()
                 if count == 0:
-                    from config.settings import PDF_DIR
                     if any(PDF_DIR.glob("*.pdf")):
                         print("[RAG] Vector collection is empty; ingesting policy PDFs...")
                         from rag.main import ingest_documents
@@ -761,7 +759,6 @@ def _handle_customer_turn_unlocked(question: str, session: dict, conversation: d
 
 def _replace_last_assistant_message(conversation_id: str, message: str) -> None:
     """Update the last assistant turn atomically, preserving one JSON row per ticket."""
-    from app.ticket_service import replace_last_assistant_message
     replace_last_assistant_message(conversation_id, message)
 
 

@@ -174,7 +174,8 @@ def init_portal_tables():
         if 'idempotency_key' not in refund_columns:
             c.execute('ALTER TABLE refunds ADD COLUMN idempotency_key TEXT')
         c.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_refunds_idempotency ON refunds(idempotency_key) WHERE idempotency_key IS NOT NULL')
-        c.execute("INSERT OR IGNORE INTO portal_users(user_id,role,display_name) VALUES('900001','admin','Platform Admin')")
+        c.execute("INSERT OR IGNORE INTO portal_users(user_id,role,display_name) VALUES('900001','admin','Admin')")
+        c.execute("UPDATE portal_users SET display_name='Admin' WHERE user_id='900001' AND display_name IN ('Northstar Admin','Platform Admin')")
         c.execute("INSERT OR IGNORE INTO portal_users(user_id,role,display_name) VALUES('900002','supervisor','Support Supervisor')")
         admin_pw = os.getenv("DEMO_ADMIN_PASSWORD", "admin123")
         supervisor_pw = os.getenv("DEMO_SUPERVISOR_PASSWORD", "supervisor123")
@@ -425,6 +426,10 @@ def staff_update(cid:str,body:UpdateBody,a=Depends(staff)):
     if body.intervention_required is not None:
         c=_api_connection()
         try:c.execute('UPDATE support_conversations SET human_intervention_required=?,last_activity_at=?,version=version+1 WHERE conversation_id=?',(int(body.intervention_required),now,cid))
+        finally:c.close()
+    if body.resolution_notes is not None:
+        c=_api_connection()
+        try:c.execute('UPDATE support_conversations SET resolution_notes=?,last_activity_at=?,version=version+1 WHERE conversation_id=?',(body.resolution_notes,now,cid))
         finally:c.close()
     # Admin-only triage fields apply to temporary conversations too.
     if a['role']=='admin' and any(v is not None for v in [body.priority,body.assigned_team,body.category]):

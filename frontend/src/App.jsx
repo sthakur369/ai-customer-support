@@ -45,7 +45,7 @@ async function request(path, { token, ...options } = {}) {
   return data;
 }
 
-function Brand({ small = false }) { return <div className={`brand ${small ? 'brand-small' : ''}`}><span className="brand-mark"><span></span><span></span><span></span></span><span>customer support<span className="brand-dot">.</span></span></div>; }
+function Brand({ small = false }) { return <div className={`brand ${small ? 'brand-small' : ''}`}><span className="brand-mark"><Headphones size={small ? 15 : 17} strokeWidth={2.2} /></span><span>Customer <span className="brand-accent">Support</span></span></div>; }
 function Button({ children, kind = 'primary', size = '', disabled = false, onClick, type = 'button' }) { return <button type={type} disabled={disabled} onClick={onClick} className={`btn btn-${kind} ${size}`}>{children}</button>; }
 function Pill({ children, tone = 'neutral' }) { return <span className={`pill pill-${tone}`}>{children}</span>; }
 function Loading({ label = 'Just a moment' }) { return <div className="loading-state"><span className="spinner" /><span>{label}</span></div>; }
@@ -296,13 +296,22 @@ function Login({ onLogin, busy, error }) {
 
 function AppHeader({ identity, onLogout, staff = false }) { return <header className="app-header"><Brand small /><div className="header-right">{staff && <Pill tone="green">{pretty(identity.role)} workspace</Pill>}<div className="user-chip"><span className="avatar">{(identity.display_name || 'N').slice(0, 1).toUpperCase()}</span><span className="user-chip-name">{identity.display_name}</span></div><button type="button" className="icon-button" title="Sign out" onClick={onLogout}><LogOut size={17} /></button></div></header>; }
 
+function Pagination({ page, totalPages, onChange }) {
+  if (totalPages <= 1) return null;
+  const pages = Array.from({ length: totalPages }, (_, i) => i + 1);
+  return <div className="pagination-bar"><span>Page {page} of {totalPages}</span><div className="pagination-controls"><button type="button" className="page-btn" disabled={page === 1} onClick={() => onChange(page - 1)}>Prev</button>{pages.map(p => <button type="button" key={p} className={`page-btn ${p === page ? 'active' : ''}`} onClick={() => onChange(p)}>{p}</button>)}<button type="button" className="page-btn" disabled={page === totalPages} onClick={() => onChange(page + 1)}>Next</button></div></div>;
+}
+
+const PAGE_SIZE = 10;
+
 function CustomerHome({ identity, tickets, orders, onContact, onOpen, onLogout, busy, error, onClearError }) {
   const [tab, setTab] = useState('tickets'); const [order, setOrder] = useState(null);
   const [statusFilter, setStatusFilter] = useState('all');
   const [sortBy, setSortBy] = useState({ key: 'updated', dir: 'desc' });
+  const [page, setPage] = useState(1);
   const activeStatuses = ['open', 'awaiting_customer', 'under_review'];
   const activeTickets = useMemo(() => tickets.filter(t => activeStatuses.includes(t.status || t.ticket_status || 'open')), [tickets]);
-  const toggleSort = key => setSortBy(s => ({ key, dir: s.key === key && s.dir === 'desc' ? 'asc' : 'desc' }));
+  const toggleSort = key => { setSortBy(s => ({ key, dir: s.key === key && s.dir === 'desc' ? 'asc' : 'desc' })); setPage(1); };
   const sortArrow = key => sortBy.key === key ? (sortBy.dir === 'asc' ? ' ↑' : ' ↓') : '';
   const visibleTickets = useMemo(() => {
     const filtered = statusFilter === 'all' ? tickets : tickets.filter(t => (t.status || t.ticket_status || 'open') === statusFilter);
@@ -319,6 +328,9 @@ function CustomerHome({ identity, tickets, orders, onContact, onOpen, onLogout, 
       return sortBy.dir === 'asc' ? cmp : -cmp;
     });
   }, [tickets, statusFilter, sortBy]);
+  const totalPages = Math.max(1, Math.ceil(visibleTickets.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const pagedTickets = visibleTickets.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
   const statusTone = s => ['resolved', 'closed'].includes(s) ? 'green' : s === 'under_review' ? 'amber' : s === 'awaiting_customer' ? 'blue' : 'neutral';
   const filterOptions = [
     { id: 'all', label: 'All' },
@@ -338,14 +350,14 @@ function CustomerHome({ identity, tickets, orders, onContact, onOpen, onLogout, 
       </section>}
       <section className="section-card"><div className="section-heading"><div><h2>Your support history</h2><p>Filter by status or click any column header to sort.</p></div><Pill>{visibleTickets.length} of {tickets.length}</Pill></div>
         {tickets.length ? <>
-          <div className="customer-filter-bar">{filterOptions.map(f => { const count = f.id === 'all' ? tickets.length : tickets.filter(t => (t.status || t.ticket_status || 'open') === f.id).length; return <button type="button" key={f.id} className={`filter-pill ${statusFilter === f.id ? 'active' : ''}`} onClick={() => setStatusFilter(f.id)}>{f.label} <span>{count}</span></button>; })}</div>
-          {visibleTickets.length ? <div className="customer-table-wrap"><table className="customer-table"><thead><tr>
+          <div className="customer-filter-bar">{filterOptions.map(f => { const count = f.id === 'all' ? tickets.length : tickets.filter(t => (t.status || t.ticket_status || 'open') === f.id).length; return <button type="button" key={f.id} className={`filter-pill ${statusFilter === f.id ? 'active' : ''}`} onClick={() => { setStatusFilter(f.id); setPage(1); }}>{f.label} <span>{count}</span></button>; })}</div>
+          {visibleTickets.length ? <><div className="customer-table-wrap"><table className="customer-table"><thead><tr>
             <th><button type="button" onClick={() => toggleSort('ticket')}>Request{sortArrow('ticket')}</button></th>
             <th><button type="button" onClick={() => toggleSort('order')}>Order{sortArrow('order')}</button></th>
             <th><button type="button" onClick={() => toggleSort('status')}>Status{sortArrow('status')}</button></th>
             <th><button type="button" onClick={() => toggleSort('updated')}>Last updated{sortArrow('updated')}</button></th>
             <th>Action</th>
-          </tr></thead><tbody>{visibleTickets.map(t => {
+          </tr></thead><tbody>{pagedTickets.map(t => {
             const st = t.status || t.ticket_status || 'open'; return <tr key={t.conversation_id}>
               <td><div className="table-ticket-title"><b>{t.ticket_number || 'Temporary conversation'}</b><small>{t.subject || pretty(t.ticket_type || 'temporary')}</small></div></td>
               <td>{t.order_id ? `#${t.order_id}` : 'General'}</td>
@@ -353,7 +365,7 @@ function CustomerHome({ identity, tickets, orders, onContact, onOpen, onLogout, 
               <td className="table-date">{date(t.last_activity_at || t.created_at)}</td>
               <td><Button kind="outline" size="small" disabled={busy} onClick={() => onOpen(t)}>Open chat <ArrowRight size={14} /></Button></td>
             </tr>;
-          })}</tbody></table></div> : <Empty icon={Filter} title="No matching requests" body="No conversations match the selected status filter." action={<Button kind="outline" onClick={() => setStatusFilter('all')}>Show all requests</Button>} />}
+          })}</tbody></table></div><Pagination page={safePage} totalPages={totalPages} onChange={setPage} /></> : <Empty icon={Filter} title="No matching requests" body="No conversations match the selected status filter." action={<Button kind="outline" onClick={() => { setStatusFilter('all'); setPage(1); }}>Show all requests</Button>} />}
         </> : <Empty icon={MessageCircle} title="Nothing here just yet" body="When you contact our team, your support requests and updates will appear here." action={<Button kind="outline" onClick={() => setTab('contact')}>Contact customer care <ArrowRight size={16} /></Button>} />}</section>
     </div>
       : <section className="section-card order-section"><div className="section-heading"><div><div className="eyebrow">LET'S GET THIS SORTED</div><h2>What do you need help with?</h2><p>Choose one of your recent orders to start a conversation.</p></div><Pill tone="green">Step 1 of 2</Pill></div>
@@ -385,12 +397,54 @@ const TEAM_OPTIONS = ['Customer Support', 'Payments', 'Payment Operations', 'Log
 function StaffHome({ identity, tickets, allTickets, counts, filters, setFilters, tab, setTab, detail, selected, detailTab, setDetailTab, onOpen, onBack, onLogout, onRefresh, onClearFilters, onReply, onUpdate, busy, error, onClearError }) {
   const [reply, setReply] = useState(''); const [showFilters, setShowFilters] = useState(false); const [resolution, setResolution] = useState('');
   const [mobileDetail, setMobileDetail] = useState(false);
+  const [detailWidth, setDetailWidth] = useState(410);
+  const startResize = e => {
+    e.preventDefault();
+    const startX = e.clientX;
+    const startW = detailWidth;
+    const onMove = ev => {
+      const next = Math.min(720, Math.max(320, startW + (startX - ev.clientX)));
+      setDetailWidth(next);
+    };
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  };
+  const [sortBy, setSortBy] = useState({ key: 'activity', dir: 'desc' });
+  const [page, setPage] = useState(1);
   const isAdmin = identity.role === 'admin';
-  const changeFilter = (key, value) => setFilters(v => ({ ...v, [key]: value }));
+  const changeFilter = (key, value) => { setFilters(v => ({ ...v, [key]: value })); setPage(1); };
+  const toggleSort = key => { setSortBy(s => ({ key, dir: s.key === key && s.dir === 'desc' ? 'asc' : 'desc' })); setPage(1); };
+  const sortArrow = key => sortBy.key === key ? (sortBy.dir === 'asc' ? ' ↑' : ' ↓') : '';
+  const priorityRank = p => ({ urgent: 4, high: 3, medium: 2, low: 1 }[p] || 0);
+  const sortedTickets = useMemo(() => {
+    const val = (t, k) => {
+      if (k === 'case') return (t.ticket_number || t.first_name || '').toLowerCase();
+      if (k === 'order') return (t.order_id || '').toLowerCase();
+      if (k === 'type') return (t.ticket_type || '').toLowerCase();
+      if (k === 'priority') return priorityRank(t.priority);
+      if (k === 'status') return (t.status || '').toLowerCase();
+      return t.last_activity_at || '';
+    };
+    return [...tickets].sort((a, b) => {
+      const av = val(a, sortBy.key); const bv = val(b, sortBy.key);
+      if (av === bv) return 0;
+      const cmp = av < bv ? -1 : 1;
+      return sortBy.dir === 'asc' ? cmp : -cmp;
+    });
+  }, [tickets, sortBy]);
+  const totalPages = Math.max(1, Math.ceil(sortedTickets.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const pagedTickets = sortedTickets.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+  useEffect(() => { setResolution(detail?.conversation?.resolution_notes || ''); }, [detail?.conversation?.conversation_id, detail?.conversation?.resolution_notes]);
+  const saveNote = async () => { if (!resolution.trim() || busy) return; await onUpdate({ resolution_notes: resolution.trim() }); };
   const selectTicket = async t => { await onOpen(t); setMobileDetail(true); };
   const submitReply = async e => { e.preventDefault(); if (!reply.trim() || busy) return; const sent = await onReply(reply); if (sent) setReply(''); };
   const statusTone = s => ['closed', 'resolved'].includes(s) ? 'green' : s === 'under_review' ? 'amber' : s === 'awaiting_customer' ? 'blue' : 'neutral';
-  return <div className="staff-shell"><AppHeader identity={identity} onLogout={onLogout} staff /><div className="staff-layout">
+  return <div className="staff-shell"><AppHeader identity={identity} onLogout={onLogout} staff /><div className={`staff-layout ${selected ? 'has-detail' : 'no-detail'}`} style={selected ? { '--detail-width': `${detailWidth}px` } : undefined}>
     <aside className={`staff-sidebar ${mobileDetail ? 'hide-mobile' : ''}`}><div className="sidebar-title"><div><div className="eyebrow">WORKSPACE</div><h2>Case management</h2></div><button type="button" className="icon-button" onClick={onRefresh} title="Refresh"><Activity size={17} /></button></div>
       <div className="sidebar-nav"><button type="button" className={tab === 'all' ? 'active' : ''} onClick={() => { setTab('all'); setMobileDetail(false) }}><Layers3 size={17} /> All tickets <span>{allTickets.length}</span></button><button type="button" className={tab === 'intervention' ? 'active' : ''} onClick={() => { setTab('intervention'); setMobileDetail(false) }}><AlertCircle size={17} /> Needs intervention <span>{allTickets.filter(t => t.human_intervention_required).length}</span></button><button type="button" className={tab === 'official' ? 'active' : ''} onClick={() => { setTab('official'); setMobileDetail(false) }}><FileText size={17} /> Official tickets</button><button type="button" className={tab === 'temporary' ? 'active' : ''} onClick={() => { setTab('temporary'); setMobileDetail(false) }}><MessageCircle size={17} /> Temporary chats</button></div>
       <div className="sidebar-divider" /><div className="sidebar-metrics"><small>OPEN WORK</small><div><span>Open</span><b>{counts.open || 0}</b></div><div><span>Under review</span><b>{counts.under_review || 0}</b></div><div><span>Awaiting customer</span><b>{counts.awaiting_customer || 0}</b></div></div>
@@ -400,11 +454,12 @@ function StaffHome({ identity, tickets, allTickets, counts, filters, setFilters,
       <ErrorNote message={error} onClose={onClearError} />
       {showFilters && <div className="filter-panel"><div className="filter-grid"><label>Status<select value={filters.status} onChange={e => changeFilter('status', e.target.value)}><option value="">All statuses</option>{['open', 'awaiting_customer', 'under_review', 'resolved', 'closed'].map(x => <option key={x} value={x}>{pretty(x)}</option>)}</select></label><label>Type<select value={filters.ticket_type} onChange={e => changeFilter('ticket_type', e.target.value)}><option value="">All types</option><option value="official">Official</option><option value="temporary">Temporary</option></select></label><label>Order<select value={filters.has_order} onChange={e => changeFilter('has_order', e.target.value)}><option value="">All tickets</option><option value="true">With order</option><option value="false">No order (General)</option></select></label><label>Priority<select value={filters.priority} onChange={e => changeFilter('priority', e.target.value)}><option value="">All priorities</option>{['low', 'medium', 'high', 'urgent'].map(x => <option key={x} value={x}>{pretty(x)}</option>)}</select></label><label>Intervention<select value={filters.intervention} onChange={e => changeFilter('intervention', e.target.value)}><option value="">Any</option><option value="true">Required</option><option value="false">Not required</option></select></label><label>Assigned team<select value={filters.assigned_team} onChange={e => changeFilter('assigned_team', e.target.value)}><option value="">All teams</option>{TEAM_OPTIONS.map(x => <option key={x} value={x}>{pretty(x)}</option>)}</select></label><label>Category<select value={filters.category} onChange={e => changeFilter('category', e.target.value)}><option value="">All categories</option>{CATEGORY_OPTIONS.map(x => <option key={x} value={x}>{pretty(x)}</option>)}</select></label></div><div className="filter-footer"><button type="button" className="text-button" onClick={onClearFilters}>Clear all</button><Button size="small" onClick={onRefresh}>Apply filters</Button></div></div>}
       <div className="ticket-search"><Search size={17} /><input placeholder="Search by ticket, order ID, customer name or ID" value={filters.search} onChange={e => changeFilter('search', e.target.value)} onKeyDown={e => e.key === 'Enter' && onRefresh()} /><button type="button" onClick={onRefresh}>Search</button></div>
-      <div className="ticket-table-head"><span>CASE / CUSTOMER</span><span>ORDER</span><span>TYPE</span><span>PRIORITY</span><span>STATUS</span><span>LAST ACTIVITY</span></div>
-      <div className="staff-ticket-list">{tickets.length ? tickets.map(t => <button type="button" key={t.conversation_id} className={`staff-ticket-row ${selected?.conversation_id === t.conversation_id ? 'selected' : ''}`} onClick={() => selectTicket(t)}><span className="case-cell"><span className="case-icon">{t.human_intervention_required ? <AlertCircle size={17} /> : <MessageCircle size={17} />}</span><span><b>{t.ticket_number || 'Temporary conversation'}</b><small>{t.first_name} {t.last_name} · ID {t.customer_id}</small></span></span><span className="order-cell">{t.order_id ? `#${t.order_id}` : 'General'}</span><span><Pill>{pretty(t.ticket_type)}</Pill></span><span><Pill tone={t.priority === 'urgent' || t.priority === 'high' ? 'amber' : 'neutral'}>{pretty(t.priority || '—')}</Pill></span><span><Pill tone={statusTone(t.status)}>{pretty(t.status)}</Pill></span><span className="activity-cell">{date(t.last_activity_at)}</span></button>) : <Empty icon={Filter} title="No matching tickets" body="Try changing your filters or search terms." />}</div>
-      <div className="list-foot">Showing {tickets.length} {tickets.length === 1 ? 'case' : 'cases'} · Sorted by attention and latest activity</div>
+      <div className="ticket-table-head"><button type="button" onClick={() => toggleSort('case')}>CASE / CUSTOMER{sortArrow('case')}</button><button type="button" onClick={() => toggleSort('order')}>ORDER{sortArrow('order')}</button><button type="button" onClick={() => toggleSort('type')}>TYPE{sortArrow('type')}</button><button type="button" onClick={() => toggleSort('priority')}>PRIORITY{sortArrow('priority')}</button><button type="button" onClick={() => toggleSort('status')}>STATUS{sortArrow('status')}</button><button type="button" onClick={() => toggleSort('activity')}>LAST ACTIVITY{sortArrow('activity')}</button></div>
+      <div className="staff-ticket-list">{pagedTickets.length ? pagedTickets.map(t => <button type="button" key={t.conversation_id} className={`staff-ticket-row ${selected?.conversation_id === t.conversation_id ? 'selected' : ''}`} onClick={() => selectTicket(t)}><span className="case-cell"><span className="case-icon">{t.human_intervention_required ? <AlertCircle size={17} /> : <MessageCircle size={17} />}</span><span><b>{t.ticket_number || 'Temporary conversation'}</b><small>{t.first_name} {t.last_name} · ID {t.customer_id}</small></span></span><span className="order-cell">{t.order_id ? `#${t.order_id}` : 'General'}</span><span><Pill>{pretty(t.ticket_type)}</Pill></span><span><Pill tone={t.priority === 'urgent' || t.priority === 'high' ? 'amber' : 'neutral'}>{pretty(t.priority || '—')}</Pill></span><span><Pill tone={statusTone(t.status)}>{pretty(t.status)}</Pill></span><span className="activity-cell">{date(t.last_activity_at)}</span></button>) : <Empty icon={Filter} title="No matching tickets" body="Try changing your filters or search terms." />}</div>
+      <Pagination page={safePage} totalPages={totalPages} onChange={setPage} />
+      <div className="list-foot">Showing {pagedTickets.length} of {tickets.length} {tickets.length === 1 ? 'case' : 'cases'} · Click column titles to sort</div>
     </main>
-    <aside className={`ticket-detail ${mobileDetail ? 'mobile-open' : ''}`}>{selected ? <><div className="detail-top"><button type="button" className="mobile-back" onClick={() => setMobileDetail(false)}><ArrowLeft size={16} /> Back to list</button><div className="detail-top-actions"><button type="button" className="icon-button" title="Close detail" onClick={() => { onBack(); setMobileDetail(false); }}><X size={17} /></button></div><div className="eyebrow">CASE DETAILS</div><h2>{selected.ticket_number || 'Temporary conversation'}</h2><div className="detail-tags"><Pill tone={statusTone(detail?.conversation?.status || selected.status)}>{pretty(detail?.conversation?.status || selected.status)}</Pill><Pill>{pretty(selected.ticket_type)}</Pill>{selected.human_intervention_required && <Pill tone="amber">Needs intervention</Pill>}</div></div>
+    {selected && <aside className={`ticket-detail ${mobileDetail ? 'mobile-open' : ''}`}><div className="detail-resizer" title="Drag to resize panel" onMouseDown={startResize} /><div className="detail-top"><button type="button" className="mobile-back" onClick={() => setMobileDetail(false)}><ArrowLeft size={16} /> Back to list</button><div className="detail-top-actions"><button type="button" className="icon-button" title="Close detail" onClick={() => { onBack(); setMobileDetail(false); }}><X size={17} /></button></div><div className="eyebrow">CASE DETAILS</div><h2>{selected.ticket_number || 'Temporary conversation'}</h2><div className="detail-tags"><Pill tone={statusTone(detail?.conversation?.status || selected.status)}>{pretty(detail?.conversation?.status || selected.status)}</Pill><Pill>{pretty(selected.ticket_type)}</Pill>{selected.human_intervention_required && <Pill tone="amber">Needs intervention</Pill>}</div></div>
       {!detail ? <Loading label="Loading case details" /> : <><div className="detail-tabs"><button type="button" className={detailTab === 'conversation' ? 'active' : ''} onClick={() => setDetailTab('conversation')}>Conversation</button><button type="button" className={detailTab === 'overview' ? 'active' : ''} onClick={() => setDetailTab('overview')}>Overview</button><button type="button" className={detailTab === 'technical' ? 'active' : ''} onClick={() => setDetailTab('technical')}>Technical data</button></div>
         {detailTab === 'conversation' && <><div className="detail-conversation">{(detail.conversation?.conversation || []).map((m, i) => <div className={`detail-message ${['agent', 'staff'].includes(m.role) ? 'staff-message' : ''}`} key={i}><div><b>{pretty(m.role || 'customer')}</b><small>{date(m.created_at || m.timestamp)}</small></div><p>{m.content || m.message || m.text || JSON.stringify(m)}</p>{m.metadata && <details><summary>Message metadata</summary><pre>{JSON.stringify(m.metadata, null, 2)}</pre></details>}</div>)}</div><form className="reply-box" onSubmit={submitReply}><textarea rows="3" placeholder={['closed', 'resolved'].includes(detail.conversation?.status) ? 'This case is closed. Reopen it to reply.' : 'Write a reply to the customer…'} value={reply} onChange={e => setReply(e.target.value)} disabled={['closed', 'resolved'].includes(detail.conversation?.status)} /><div><small>Reply will be added to the customer conversation.</small><Button size="small" type="submit" disabled={!reply.trim() || busy || ['closed', 'resolved'].includes(detail.conversation?.status)}>{busy ? 'Sending…' : 'Send reply'} <Send size={14} /></Button></div></form></>}
         {detailTab === 'overview' && <div className="detail-overview"><DetailGroup title="Customer"><DetailItem label="Name" value={`${detail.customer?.first_name || ''} ${detail.customer?.last_name || ''}`} /><DetailItem label="Customer ID" value={detail.customer?.customer_id} /><DetailItem label="Email" value={detail.customer?.email} /><DetailItem label="Phone" value={detail.customer?.phone} /></DetailGroup><DetailGroup title="Order"><DetailItem label="Order ID" value={detail.order?.order_id} /><DetailItem label="Order status" value={detail.order?.order_status} /><DetailItem label="Created" value={date(detail.order?.created_at)} /></DetailGroup><DetailGroup title="Ticket"><DetailItem label="Category" value={detail.official_ticket?.category || selected.category} /><DetailItem label="Priority" value={detail.official_ticket?.priority || selected.priority} /><DetailItem label="Assigned team" value={detail.official_ticket?.assigned_team || selected.assigned_team} /><DetailItem label="Created" value={date(detail.conversation?.created_at)} /></DetailGroup></div>}
@@ -412,8 +467,9 @@ function StaffHome({ identity, tickets, allTickets, counts, filters, setFilters,
         <div className="staff-actions"><div className="action-heading"><b>Case actions</b><span>{isAdmin ? 'Admin controls' : 'Supervisor controls'}</span></div><div className="action-row">{isAdmin ? <label>Status<select value={detail.conversation?.status || selected.status} onChange={e => onUpdate({ status: e.target.value, resolution_notes: resolution })}><option value="open">Open</option><option value="awaiting_customer">Awaiting customer</option><option value="under_review">Under review</option><option value="resolved">Resolved</option><option value="closed">Closed</option></select></label> : <Button kind="outline" size="small" disabled={busy || ['closed', 'resolved'].includes(detail.conversation?.status)} onClick={() => onUpdate({ status: 'closed', resolution_notes: resolution })}>Close case</Button>}<Button kind="outline" size="small" disabled={busy} onClick={() => onUpdate({ intervention_required: !Boolean(detail.conversation?.human_intervention_required) })}>{detail.conversation?.human_intervention_required ? 'Clear human review' : 'Request human review'}</Button></div><p className="action-help">{detail.conversation?.human_intervention_required ? 'Human review is flagged. Clear it only after the issue has been reviewed.' : 'Flag this when the AI should stop handling the case and a staff member must take over.'}</p>
           {isAdmin && <div className="supervisor-controls"><label>Priority<select value={detail.official_ticket?.priority || selected.priority || ''} onChange={e => e.target.value && onUpdate({ priority: e.target.value })}><option value="">Unset</option>{['low', 'medium', 'high', 'urgent'].map(x => <option key={x} value={x}>{pretty(x)}</option>)}</select></label><label>Category<select value={detail.official_ticket?.category || selected.category || ''} onChange={e => e.target.value && onUpdate({ category: e.target.value })}><option value="">Unset</option>{CATEGORY_OPTIONS.map(x => <option key={x} value={x}>{pretty(x)}</option>)}</select></label><label>Assigned team<select value={detail.official_ticket?.assigned_team || selected.assigned_team || ''} onChange={e => e.target.value && onUpdate({ assigned_team: e.target.value })}><option value="">Unset</option>{TEAM_OPTIONS.map(x => <option key={x} value={x}>{pretty(x)}</option>)}</select></label></div>}
           <label className="resolution-label">Resolution note (optional)<textarea rows="2" value={resolution} onChange={e => setResolution(e.target.value)} placeholder="Add a short internal note…" /></label>
+          <div className="resolution-actions"><Button kind="outline" size="small" disabled={!resolution.trim() || busy} onClick={saveNote}>Save note</Button></div>
         </div></>}
-    </> : <div className="detail-placeholder"><span className="detail-placeholder-icon"><PanelRightClose size={24} /></span><h3>Choose a case to inspect</h3><p>Select any ticket from the list to view its conversation, customer details and internal diagnostics.</p></div>}</aside>
+    </aside>}
   </div><Footer /></div>;
 }
 function DetailGroup({ title, children }) { return <section className="detail-group"><h4>{title}</h4>{children}</section> }

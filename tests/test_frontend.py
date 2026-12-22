@@ -38,7 +38,7 @@ def main() -> int:
         ("login screen includes customer demo ID", "setUserId('1')" in source),
         ("login screen includes admin demo ID", "setUserId('900001')" in source),
         ("login screen includes supervisor demo ID", "setUserId('900002')" in source),
-        ("staff case actions are wired", "onUpdate({status:'closed'" in compact and "intervention_required:" in compact and "has_order" in source and "<span>ORDER</span>" in source),
+        ("staff case actions are wired", "onUpdate({status:'closed'" in compact and "intervention_required:" in compact and "has_order" in source and "toggleSort('order')" in source and "Save note" in source and "Pagination" in source),
         ("staff reply action is wired", "onReply(reply)" in source),
         ("filter reset is wired", "onClearFilters" in source and "loadStaff(token,empty)" in compact),
         ("customer chat refresh is wired", "setInterval(poll,3000)" in compact),

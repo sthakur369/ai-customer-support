@@ -57,8 +57,6 @@ npm install
 npm run dev
 ```
 
-*(After the first time, you only need `cd frontend` and `npm run dev`.)*
-
 ### 4. Open the App
 
 Visit **http://127.0.0.1:5173** in your browser.
@@ -76,7 +74,7 @@ The login screen includes one-click demo buttons that auto-fill the ID and passw
 | Admin | `900001` | `admin123` | Full control: status, priority, category, team, close/reopen, notes |
 | Supervisor | `900002` | `supervisor123` | View cases, reply, close case, request/clear human review |
 
-Change the default passwords in `.env` (`DEMO_CUSTOMER_PASSWORD`, `DEMO_ADMIN_PASSWORD`, `DEMO_SUPERVISOR_PASSWORD`) before any public deployment.
+You can change the default passwords in `.env` (`DEMO_CUSTOMER_PASSWORD`, `DEMO_ADMIN_PASSWORD`, `DEMO_SUPERVISOR_PASSWORD`).
 
 ---
 

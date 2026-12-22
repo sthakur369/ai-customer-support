@@ -18,9 +18,14 @@ Supports both **OpenAI** and **Google Gemini** — you can switch providers easi
 Open **PowerShell** inside the project folder and run:
 
 ```powershell
+git clone https://github.com/sthakur369/ai-customer-support.git
+cd ai-customer-support
+
 python -m venv myenv
 .\myenv\Scripts\Activate.ps1
+
 pip install -r requirements.txt
+
 Copy-Item .env.example .env
 ```
 

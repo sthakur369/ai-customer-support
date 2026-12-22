@@ -139,7 +139,8 @@ def _create_refund_request(customer_id: int, order_id: str, reason: str) -> dict
 
 
 def _explicit_refund_intent(question: str) -> bool:
-    """Require clear positive consent; reject negated/cancelled refund requests."""
+    """Safety guard when the LLM selects create_refund_request: block negations
+    and pure policy/status questions instead of enumerating every phrasing."""
     text = re.sub(r"\s+", " ", str(question).casefold()).strip()
     negative = re.search(
         r"\b(?:don't|dont|do not|not|never|cancel|stop|no longer)\b.{0,55}\b(?:want|need|request|submit|initiate|process|refund|money back)\b|"
@@ -148,13 +149,13 @@ def _explicit_refund_intent(question: str) -> bool:
     )
     if negative:
         return False
-    positive_patterns = (
-        r"\b(?:please )?(?:request|submit|initiate|start) (?:a )?refund\b",
-        r"\b(?:i want|i need|i would like) (?:to )?(?:(?:request|submit|initiate) )?(?:a )?refund\b",
-        r"\b(?:please )?get (?:me )?(?:a )?refund\b",
-        r"\brefund (?:please|for me)\b",
+    info_only = re.search(
+        r"\b(?:policy|rules?|eligible|eligibility|how long|how much time|status|when will|check (?:my )?refund|track (?:my )?refund)\b",
+        text,
     )
-    return any(re.search(pattern, text) for pattern in positive_patterns)
+    if info_only:
+        return False
+    return bool(re.search(r"\b(?:refund|money back|reimburse|paise|wapas|रिफंड)\b", text))
 
 
 def _execute(name: str, arguments: dict, customer_id: int, question: str) -> dict:

@@ -653,8 +653,13 @@ def _handle_customer_turn(question: str, session: dict, conversation: dict,
                 or "The AI workflow requires human support."
             )
             assigned_team = admin.get("queue") or "Customer Support"
+            is_legal = bool(re.search(
+                r"\b(?:lawyer|lawsuit|legal|court|sue|suing|regulatory|consumer[- ]?(?:forum|court))\b",
+                f"{reason} {question}",
+                re.IGNORECASE,
+            ))
             category = "general"
-            priority = "medium"
+            priority = "urgent" if is_legal else "medium"
 
         latest = get_conversation(
             conversation_id, session["customer_id"]

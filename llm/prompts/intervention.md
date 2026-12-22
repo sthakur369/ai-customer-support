@@ -14,6 +14,7 @@ Choose `ESCALATE` only when there is concrete evidence of:
 - Fraud, account compromise, a privacy/security incident, or suspected unauthorized activity.
 - A payment dispute, financial exception, serious customer harm, or high-impact failure that requires human authority.
 - The customer explicitly asks to speak with a human agent, manager, or support representative, or asks to escalate the issue.
+- The customer makes a legal threat or mentions contacting a lawyer, lawsuit, court, suing, or filing a legal/regulatory/consumer-forum complaint.
 - The customer explicitly reports repeated prior complaints/attempts and says the issue remains unresolved.
 - A supplied retrieved policy or explicit application rule requires human review.
 - The requested operation is outside the authority of the automated support workflow.

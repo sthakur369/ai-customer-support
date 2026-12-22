@@ -253,6 +253,10 @@ def main() -> int:
     check("customer PII JSON logs are gated behind DEBUG_LOGS",
           'os.getenv("DEBUG_LOGS", "0")' in settings_source
           and "if not DEBUG_LOGS:" in pipeline_source)
+    intervention_prompt = (ROOT / "llm" / "prompts" / "intervention.md").read_text(encoding="utf-8")
+    check("intervention prompt escalates legal threats to human review",
+          "legal threat" in intervention_prompt and "lawyer" in intervention_prompt
+          and 'priority = "urgent" if is_legal else "medium"' in pipeline_source)
     check("portal login requires salted scrypt password verification",
           "portal_credentials" in portal and "hashlib.scrypt" in portal
           and "hmac.compare_digest" in portal and "_verify_password" in portal)

@@ -403,10 +403,10 @@ def staff_reply(cid:str,body:ReplyBody,a=Depends(staff)):
 def staff_update(cid:str,body:UpdateBody,a=Depends(staff)):
     conv=get_conversation(cid)
     if not conv:raise HTTPException(404,'Ticket not found.')
-    if a['role']=='admin' and any(v is not None for v in [body.priority, body.assigned_team, body.category]):
-        raise HTTPException(403, 'Only supervisors can change priority, category or assigned team.')
-    if a['role']=='admin' and body.status not in {None, 'closed'}:
-        raise HTTPException(403, 'Admins can close cases; only supervisors can change status or reopen cases.')
+    if a['role']=='supervisor' and any(v is not None for v in [body.priority, body.assigned_team, body.category]):
+        raise HTTPException(403, 'Only admins can change priority, category or assigned team.')
+    if a['role']=='supervisor' and body.status not in {None, 'closed'}:
+        raise HTTPException(403, 'Supervisors can close cases; only admins can change status or reopen cases.')
     if body.status and body.status not in {'open','awaiting_customer','under_review','resolved','closed'}:raise HTTPException(400,'Invalid status.')
     now=datetime.now(timezone.utc).isoformat()
     if body.status in {'closed','resolved'}:
@@ -414,7 +414,7 @@ def staff_update(cid:str,body:UpdateBody,a=Depends(staff)):
         if not r.get('ok'):raise HTTPException(409,r.get('error','Unable to close ticket.'))
     else:
         if body.status:
-            if conv['status'] in {'closed','resolved'} and a['role']=='supervisor' and body.status in {'open','awaiting_customer','under_review'}:
+            if conv['status'] in {'closed','resolved'} and a['role']=='admin' and body.status in {'open','awaiting_customer','under_review'}:
                 c=_api_connection()
                 try:
                     c.execute('UPDATE support_conversations SET status=?,closed_at=NULL,closure_reason=NULL,last_activity_at=?,version=version+1 WHERE conversation_id=?',(body.status,now,cid))
@@ -426,8 +426,8 @@ def staff_update(cid:str,body:UpdateBody,a=Depends(staff)):
         c=_api_connection()
         try:c.execute('UPDATE support_conversations SET human_intervention_required=?,last_activity_at=?,version=version+1 WHERE conversation_id=?',(int(body.intervention_required),now,cid))
         finally:c.close()
-    # Supervisor-only triage fields apply to temporary conversations too.
-    if a['role']=='supervisor' and any(v is not None for v in [body.priority,body.assigned_team,body.category]):
+    # Admin-only triage fields apply to temporary conversations too.
+    if a['role']=='admin' and any(v is not None for v in [body.priority,body.assigned_team,body.category]):
         c=_api_connection()
         try:
             for column,value in [('priority',body.priority),('assigned_team',body.assigned_team),('category',body.category)]:

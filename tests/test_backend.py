@@ -182,8 +182,8 @@ def main() -> int:
     check("customer and staff endpoints have separate dependencies",
           "def customer(" in portal and "def staff(" in portal)
     check("staff role permissions enforce admin/supervisor separation",
-          "Only supervisors can change priority, category or assigned team" in portal
-          and "Admins can close cases" in portal and "a['role']=='supervisor'" in portal)
+          "Only admins can change priority, category or assigned team" in portal
+          and "Supervisors can close cases" in portal and "a['role']=='admin'" in portal)
     customer_api = (ROOT / "api.py").read_text(encoding="utf-8")
     check("customer conversation APIs omit staff-only message metadata",
           "_customer_safe_messages" in customer_api and "item.get(\"metadata\")" not in customer_api.split("def _customer_safe_messages", 1)[1].split("def _revoke_token", 1)[0])

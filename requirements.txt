@@ -5,9 +5,7 @@ google-genai
 python-dotenv
 fastapi
 uvicorn[standard]
-gunicorn
 chromadb
-azure-identity
 scikit-learn
 transformers
 torch
@@ -17,5 +15,4 @@ reportlab
 pypdf
 devanagari-reportlab @ git+https://github.com/kbhatia01/devanagari-reportlab.git
 pymupdf4llm
-langchain-text-splitters
 sentence-transformers

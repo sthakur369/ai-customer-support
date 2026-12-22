@@ -1,6 +1,6 @@
 # Test summary
 
-**PASSED WITH SKIPS** — 91 passed, 0 failed, 1 skipped.
+**PASSED WITH SKIPS** — 92 passed, 0 failed, 1 skipped.
 
 ## What was checked
 - Frontend login/demo controls, staff action wiring, chat refresh and voice integration; Vite build/browser smoke where available.

@@ -260,6 +260,9 @@ def main() -> int:
     check("portal login requires salted scrypt password verification",
           "portal_credentials" in portal and "hashlib.scrypt" in portal
           and "hmac.compare_digest" in portal and "_verify_password" in portal)
+    check("single blocked message refuses without closing the conversation",
+          "Refuse only the blocked message; keep the conversation open" in pipeline_source
+          and 'close_conversation(conversation_id, "security_termination"' not in pipeline_source)
     check("CORS allows PATCH for case updates", '"PATCH"' in api)
     check("refund action has backend eligibility, ownership and idempotency controls",
           "_refund_eligibility" in tool_source and "BEGIN IMMEDIATE" in tool_source and "idempotency_key" in tool_source)

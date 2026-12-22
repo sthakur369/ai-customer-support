@@ -706,11 +706,11 @@ def _handle_customer_turn(question: str, session: dict, conversation: dict,
     
 
     if status == "REFUSED" and response.get("security_termination"):
+        # Refuse only the blocked message; keep the conversation open so
+        # legitimate follow-up questions can continue.
         _persist_response(conversation_id, response)
-        close_conversation(conversation_id, "security_termination",
-                           "Conversation terminated by the security policy.")
         print(_assistant_message(response))
-        return response, True
+        return response, False
 
     _persist_response(conversation_id, response)
     if status == "NEEDS_CLARIFICATION" and "Which one are you asking about?" in _assistant_message(response):

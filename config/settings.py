@@ -57,4 +57,5 @@ LOGIN_RATE_LIMIT_WINDOW_SECONDS = int(os.getenv("LOGIN_RATE_LIMIT_WINDOW_SECONDS
 LOGIN_RATE_LIMIT_BLOCK_SECONDS = int(os.getenv("LOGIN_RATE_LIMIT_BLOCK_SECONDS", "30"))
 INACTIVE_CHAT_TIMEOUT_MINUTES = int(os.getenv("INACTIVE_CHAT_TIMEOUT_MINUTES", "30"))
 DEBUG_LOGS = os.getenv("DEBUG_LOGS", "0").strip().lower() in {"1", "true", "yes"}
+ENABLE_LEGACY_SESSION_API = os.getenv("ENABLE_LEGACY_SESSION_API", "0").strip().lower() in {"1", "true", "yes"}
 

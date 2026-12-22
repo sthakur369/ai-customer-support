@@ -24,8 +24,9 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field, field_validator
 
 from config.settings import (
-    INACTIVE_CHAT_TIMEOUT_MINUTES, LOGIN_RATE_LIMIT_BLOCK_SECONDS,
-    LOGIN_RATE_LIMIT_MAX_FAILURES, LOGIN_RATE_LIMIT_WINDOW_SECONDS, MAX_QUERY_LENGTH,
+    ENABLE_LEGACY_SESSION_API, INACTIVE_CHAT_TIMEOUT_MINUTES,
+    LOGIN_RATE_LIMIT_BLOCK_SECONDS, LOGIN_RATE_LIMIT_MAX_FAILURES,
+    LOGIN_RATE_LIMIT_WINDOW_SECONDS, MAX_QUERY_LENGTH,
 )
 from database.db import (
     DB_PATH, check_db, ensure_seeded_db, get_recent_customer_orders, start_db, stop_db, validate_login,
@@ -337,7 +338,12 @@ def health():
 
 @app.post("/api/session")
 def start_support_session(payload: StartSessionRequest, request: Request):
-    """Customer Care button calls this once to create/resume a support session."""
+    """Legacy ID-only session endpoint (disabled by default)."""
+    if not ENABLE_LEGACY_SESSION_API:
+        raise HTTPException(
+            status_code=403,
+            detail="Legacy session endpoint is disabled. Please sign in with /api/login.",
+        )
     client_ip = request.client.host if request.client else "unknown"
     check_login_rate(client_ip)
     if not _runtime["ready"]:

@@ -279,6 +279,9 @@ def main() -> int:
     check("category and assigned_team are validated against allowlists",
           "ALLOWED_CATEGORIES" in portal and "ALLOWED_TEAMS" in portal
           and "Please select a valid category." in portal)
+    check("legacy ID-only /api/session endpoint is disabled by default",
+          "ENABLE_LEGACY_SESSION_API" in settings_source
+          and "if not ENABLE_LEGACY_SESSION_API:" in api)
     check("CORS allows PATCH for case updates", '"PATCH"' in api)
     check("refund action has backend eligibility, ownership and idempotency controls",
           "_refund_eligibility" in tool_source and "BEGIN IMMEDIATE" in tool_source and "idempotency_key" in tool_source)

@@ -52,10 +52,27 @@ function Loading({ label = 'Just a moment' }) { return <div className="loading-s
 function Empty({ icon: Icon = FileText, title, body, action }) { return <div className="empty-state"><span className="empty-icon"><Icon size={22} /></span><h3>{title}</h3><p>{body}</p>{action}</div>; }
 function ErrorNote({ message, onClose }) { if (!message) return null; return <div className="error-note"><AlertCircle size={16} /><span>{message}</span>{onClose && <button type="button" onClick={onClose}><X size={15} /></button>}</div>; }
 
+const SESSION_KEY = 'cs_portal_session';
+function readSavedSession() {
+  try {
+    const raw = window.sessionStorage.getItem(SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed?.token && parsed?.identity?.user_type ? parsed : null;
+  } catch { return null; }
+}
+function saveSession(data) {
+  try { window.sessionStorage.setItem(SESSION_KEY, JSON.stringify({ identity: data, token: data.token })); } catch { }
+}
+function clearSession() {
+  try { window.sessionStorage.removeItem(SESSION_KEY); } catch { }
+}
+
 export default function App() {
-  const [identity, setIdentity] = useState(null);
-  const [token, setToken] = useState('');
-  const [screen, setScreen] = useState('login');
+  const saved = useMemo(() => readSavedSession(), []);
+  const [identity, setIdentity] = useState(saved?.identity || null);
+  const [token, setToken] = useState(saved?.token || '');
+  const [screen, setScreen] = useState(saved ? (saved.identity.user_type === 'staff' ? 'staff' : 'customer') : 'login');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [toast, setToast] = useState('');
@@ -72,13 +89,39 @@ export default function App() {
 
   const toastTimer = useRef(null);
   const notify = (message) => { setToast(message); if (toastTimer.current) window.clearTimeout(toastTimer.current); toastTimer.current = window.setTimeout(() => setToast(''), 4500); };
-  const logout = () => { if (!window.confirm('Are you sure you want to sign out?')) return; if (token) request('/api/logout', { token, method: 'POST' }).catch(() => { }); setIdentity(null); setToken(''); setSupport(null); setScreen('login'); setError(''); notify('Signed out.'); };
+  const logout = () => { if (!window.confirm('Are you sure you want to sign out?')) return; if (token) request('/api/logout', { token, method: 'POST' }).catch(() => { }); clearSession(); setIdentity(null); setToken(''); setSupport(null); setScreen('login'); setError(''); notify('Signed out.'); };
+
+  useEffect(() => {
+    if (!saved) return;
+    let active = true;
+    const restore = async () => {
+      try {
+        if (saved.identity.user_type === 'staff') {
+          const data = await request('/api/staff/tickets', { token: saved.token });
+          if (!active) return;
+          setStaffTickets(data.tickets || []); setCounts(data.counts || {});
+        } else {
+          const [t, o] = await Promise.all([
+            request('/api/customer/tickets', { token: saved.token }),
+            request('/api/customer/orders', { token: saved.token }),
+          ]);
+          if (!active) return;
+          setCustomerTickets(t.tickets || []); setOrders(o.orders || []);
+        }
+      } catch {
+        if (!active) return;
+        clearSession(); setIdentity(null); setToken(''); setScreen('login');
+      }
+    };
+    restore();
+    return () => { active = false; };
+  }, []);
 
   async function login(userId, password) {
     setBusy(true); setError('');
     try {
       const data = await request('/api/login', { method: 'POST', body: JSON.stringify({ user_id: userId.trim(), password }) });
-      setIdentity(data); setToken(data.token);
+      saveSession(data); setIdentity(data); setToken(data.token);
       if (data.user_type === 'staff') {
         setScreen('staff'); await loadStaff(data.token, staffFilters);
       } else {

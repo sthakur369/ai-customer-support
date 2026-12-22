@@ -1,9 +1,9 @@
 # Automated test report
 
-- Started: 2026-12-23T00:35:52+05:30
-- Finished: 2026-12-23T00:35:59+05:30
+- Started: 2026-12-23T01:03:46+05:30
+- Finished: 2026-12-23T01:03:58+05:30
 - Overall: **PASSED WITH SKIPS**
-- Results: **102 passed · 0 failed · 1 skipped**
+- Results: **103 passed · 0 failed · 1 skipped**
 
 This report records checks actually executed. Skipped checks are not counted as passes.
 
@@ -32,7 +32,7 @@ This report records checks actually executed. Skipped checks are not counted as 
 - PASS: customer can create a support request without an order
 - PASS: intervention action explains its effect
 - PASS: browser bundle does not contain a standard OpenAI API key
-- PASS: Vite production build — > support-portal@1.0.0 build | > vite build |  | [36mvite v6.4.6 [32mbuilding for production...[36m[39m | transforming... | [32m✓[39m 1577 modules transformed. | rendering chunks... | computing gzip size... | [2mdist/[22m[32mindex.html                 [39m[1m[2m  0.80 kB[22m[1m[22m[2m │ gzip:  0.42 kB[22m | [2mdist/[22m[35massets/index-COc-usPm.css  [39m[1m[2m 31.46 kB[22m[1m[22m[2m │ gzip:  7.27 kB[22m | [2mdist/[22m[36massets/index-B4JABDVm.js   [39m[1m[2m199.33 kB[22m[1m[22m[2m │ gzip: 60.48 kB[22m | [32m✓ built in 4.82s[39m
+- PASS: Vite production build — > support-portal@1.0.0 build | > vite build |  | [36mvite v6.4.6 [32mbuilding for production...[36m[39m | transforming... | [32m✓[39m 1577 modules transformed. | rendering chunks... | computing gzip size... | [2mdist/[22m[32mindex.html                 [39m[1m[2m  0.80 kB[22m[1m[22m[2m │ gzip:  0.42 kB[22m | [2mdist/[22m[35massets/index-COc-usPm.css  [39m[1m[2m 31.46 kB[22m[1m[22m[2m │ gzip:  7.27 kB[22m | [2mdist/[22m[36massets/index-B4JABDVm.js   [39m[1m[2m199.33 kB[22m[1m[22m[2m │ gzip: 60.48 kB[22m | [32m✓ built in 6.93s[39m
 - SKIP: Browser smoke test — Python Playwright is not installed
 - PASS: simple greeting uses the deterministic fast-path classifier
 - PASS: greeting classifier does not swallow a real support question
@@ -108,6 +108,7 @@ This report records checks actually executed. Skipped checks are not counted as 
 - PASS: CORS allows PATCH for case updates
 - PASS: refund action has backend eligibility, ownership and idempotency controls
 - PASS: rejected refund allows submitting a fresh refund request
+- PASS: native Google Gemini provider is supported via google-genai
 - PASS: LLM model payload does not contain customer ID
 - PASS: example configuration contains only an API-key placeholder
 - PASS: local environment file is excluded from Git
@@ -143,7 +144,7 @@ PASS: supervisor category and assigned team use clean select dropdowns
 PASS: customer can create a support request without an order
 PASS: intervention action explains its effect
 PASS: browser bundle does not contain a standard OpenAI API key
-PASS: Vite production build — > support-portal@1.0.0 build | > vite build |  | [36mvite v6.4.6 [32mbuilding for production...[36m[39m | transforming... | [32m✓[39m 1577 modules transformed. | rendering chunks... | computing gzip size... | [2mdist/[22m[32mindex.html                 [39m[1m[2m  0.80 kB[22m[1m[22m[2m │ gzip:  0.42 kB[22m | [2mdist/[22m[35massets/index-COc-usPm.css  [39m[1m[2m 31.46 kB[22m[1m[22m[2m │ gzip:  7.27 kB[22m | [2mdist/[22m[36massets/index-B4JABDVm.js   [39m[1m[2m199.33 kB[22m[1m[22m[2m │ gzip: 60.48 kB[22m | [32m✓ built in 4.82s[39m
+PASS: Vite production build — > support-portal@1.0.0 build | > vite build |  | [36mvite v6.4.6 [32mbuilding for production...[36m[39m | transforming... | [32m✓[39m 1577 modules transformed. | rendering chunks... | computing gzip size... | [2mdist/[22m[32mindex.html                 [39m[1m[2m  0.80 kB[22m[1m[22m[2m │ gzip:  0.42 kB[22m | [2mdist/[22m[35massets/index-COc-usPm.css  [39m[1m[2m 31.46 kB[22m[1m[22m[2m │ gzip:  7.27 kB[22m | [2mdist/[22m[36massets/index-B4JABDVm.js   [39m[1m[2m199.33 kB[22m[1m[22m[2m │ gzip: 60.48 kB[22m | [32m✓ built in 6.93s[39m
 SKIP: Browser smoke test — Python Playwright is not installed
 ```
 ## Backend, database and security
@@ -226,6 +227,7 @@ PASS: legacy ID-only /api/session endpoint is disabled by default
 PASS: CORS allows PATCH for case updates
 PASS: refund action has backend eligibility, ownership and idempotency controls
 PASS: rejected refund allows submitting a fresh refund request
+PASS: native Google Gemini provider is supported via google-genai
 PASS: LLM model payload does not contain customer ID
 PASS: example configuration contains only an API-key placeholder
 PASS: local environment file is excluded from Git

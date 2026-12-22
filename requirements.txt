@@ -1,6 +1,7 @@
 pandas
 numpy
 openai>=2.6.0
+google-genai
 python-dotenv
 fastapi
 uvicorn[standard]

@@ -10,7 +10,7 @@ import time
 import uuid
 from datetime import datetime, timezone
 
-from config.settings import LLM_MODEL, REFUND_APPROVAL_THRESHOLD
+from config.settings import LLM_MODEL, LLM_PROVIDER, REFUND_APPROVAL_THRESHOLD
 from database.db import DB_PATH, get_order_details, get_recent_customer_orders
 from llm.client import get_client, load_prompt
 
@@ -217,6 +217,65 @@ def _execute(name: str, arguments: dict, customer_id: int, question: str) -> dic
     return {"ok": False, "error": "Tool is not permitted."}
 
 
+def _run_gemini_tool_calls(prompt: str, user_payload: dict, customer_id: int, question: str) -> list[dict]:
+    from google.genai import types
+
+    declarations = []
+    for item in TOOLS:
+        fn = item["function"]
+        params = fn["parameters"]
+        schema_props = {
+            k: types.Schema(type=types.Type.STRING)
+            for k in params.get("properties", {})
+        }
+        declarations.append(
+            types.FunctionDeclaration(
+                name=fn["name"],
+                description=fn["description"],
+                parameters=types.Schema(
+                    type=types.Type.OBJECT,
+                    properties=schema_props,
+                    required=params.get("required") or [],
+                ) if schema_props else None,
+            )
+        )
+    config = types.GenerateContentConfig(
+        system_instruction=prompt,
+        tools=[types.Tool(function_declarations=declarations)],
+        temperature=0,
+        thinking_config=types.ThinkingConfig(thinking_level="medium"),
+        automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
+    )
+    contents = [types.Content(role="user", parts=[types.Part.from_text(text=json.dumps(user_payload, ensure_ascii=False))])]
+    client = get_client()
+    results = []
+    total_calls = 0
+    for _ in range(3):
+        response = client.models.generate_content(model=LLM_MODEL, contents=contents, config=config)
+        calls = response.function_calls or []
+        if not calls:
+            break
+        if response.candidates and response.candidates[0].content:
+            contents.append(response.candidates[0].content)
+        response_parts = []
+        for call in calls:
+            if total_calls >= 3:
+                break
+            total_calls += 1
+            try:
+                args = dict(call.args) if call.args is not None else {}
+                result = _execute(call.name, args, customer_id, question)
+            except Exception as exc:
+                result = {"ok": False, "error": f"Tool execution failed: {type(exc).__name__}."}
+            results.append({"tool": call.name, "result": result})
+            response_parts.append(types.Part.from_function_response(name=call.name, response=result))
+        if response_parts:
+            contents.append(types.Content(role="user", parts=response_parts))
+        if total_calls >= 3:
+            break
+    return results
+
+
 def run_support_tool_calls(question: str, customer_id: int, customer_context: dict | None = None) -> tuple[list[dict], float]:
     """Use bounded allowlisted tools only after ML/security/RAG orchestration."""
     started = time.perf_counter()
@@ -239,6 +298,8 @@ def run_support_tool_calls(question: str, customer_id: int, customer_context: di
         "verified_customer_order_ids": order_summaries,
         "available_tool_names": [item["function"]["name"] for item in TOOLS],
     }
+    if LLM_PROVIDER == "gemini":
+        return _run_gemini_tool_calls(prompt, user_payload, customer_id, question), round(time.perf_counter() - started, 4)
     messages = [{"role": "system", "content": prompt},
                 {"role": "user", "content": json.dumps(user_payload, ensure_ascii=False)}]
     client = get_client()

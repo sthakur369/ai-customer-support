@@ -43,8 +43,11 @@ def startup() -> dict:
     try:
         get_client()  # Initialize the provider client; no request is sent yet.
     except Exception as exc:
-        print(f"[WARN] LLM client not ready at startup ({type(exc).__name__}); check OPENAI_API_KEY.")
-    print(f"ML: {ACTIVE_ML_MODEL} | LLM: {LLM_MODEL}")
+        from config.settings import LLM_PROVIDER
+        key_name = "GEMINI_API_KEY" if LLM_PROVIDER == "gemini" else "OPENAI_API_KEY"
+        print(f"[WARN] LLM client not ready at startup ({type(exc).__name__}); check {key_name}.")
+    from config.settings import LLM_PROVIDER
+    print(f"ML: {ACTIVE_ML_MODEL} | LLM: {LLM_PROVIDER} ({LLM_MODEL})")
     rag_check = {"ok": True, "detail": "RAG is disabled by configuration."}
     if RAG_ENABLED:
         try:

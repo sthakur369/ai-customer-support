@@ -298,15 +298,21 @@ def favicon():
 def health():
     db = check_db()
     db_ok = bool(db.get("ok", False))
-    api_key = os.getenv("OPENAI_API_KEY", "").strip()
-    if not api_key or api_key.lower().startswith("your_") or "placeholder" in api_key.lower():
-        llm_ok, llm_detail = False, "OPENAI_API_KEY is missing or still a placeholder."
+    from config.settings import LLM_MODEL, LLM_PROVIDER
+    key_name = "GEMINI_API_KEY" if LLM_PROVIDER == "gemini" else "OPENAI_API_KEY"
+    api_key = os.getenv(key_name, "").strip()
+    if LLM_PROVIDER not in {"openai", "gemini"}:
+        llm_ok, llm_detail = False, f"Unsupported LLM_PROVIDER: {LLM_PROVIDER!r}."
+    elif not api_key or api_key.lower().startswith("your_") or "placeholder" in api_key.lower():
+        llm_ok, llm_detail = False, f"{key_name} is missing or still a placeholder."
     else:
         try:
             from llm.client import get_client
-            from config.settings import LLM_MODEL
-            get_client().with_options(timeout=3.0).models.retrieve(LLM_MODEL)
-            llm_ok, llm_detail = True, f"Verified active ({LLM_MODEL})."
+            if LLM_PROVIDER == "gemini":
+                get_client().models.get(model=LLM_MODEL)
+            else:
+                get_client().with_options(timeout=3.0).models.retrieve(LLM_MODEL)
+            llm_ok, llm_detail = True, f"Verified active ({LLM_PROVIDER}: {LLM_MODEL})."
         except Exception as exc:
             llm_ok, llm_detail = False, f"LLM check failed ({type(exc).__name__})."
     saved_checks = _runtime.get("checks") or {}

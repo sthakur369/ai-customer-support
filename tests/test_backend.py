@@ -288,6 +288,13 @@ def main() -> int:
     check("rejected refund allows submitting a fresh refund request",
           'existing["refund_status"] != "rejected"' in tool_source
           and "UPDATE refunds SET idempotency_key=NULL WHERE refund_id=?" in tool_source)
+    client_source = (ROOT / "llm" / "client.py").read_text(encoding="utf-8")
+    check("native Google Gemini provider is supported via google-genai",
+          "from google import genai" in client_source
+          and "def _run_gemini_tool_calls(" in tool_source
+          and "GEMINI_API_KEY" in settings_source
+          and "GEMINI_MODEL" in settings_source
+          and 'if LLM_PROVIDER == "gemini":' in api)
     check("LLM model payload does not contain customer ID", "authenticated_customer_id" not in tool_source)
     example = (ROOT / ".env.example").read_text(encoding="utf-8")
     ignored = (ROOT / ".gitignore").read_text(encoding="utf-8")
